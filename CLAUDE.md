@@ -46,6 +46,7 @@ logical step; commit only when asked.
 | `src/Jellyfin.Plugin.JellyMoldCompanion` | What Jellyfin loads: the adapter and listeners (`Jellyfin/`), the API (`Api/`), the backup task, the settings page. |
 | `tests/JellyMoldCompanion.Core.Tests` | xUnit, on a real SQLite file. Scenario tests read like the playback they describe (`Harness`). |
 | `tools/` | Loading, test servers, live check, packaging — below. |
+| `services/downloads` | The Cloudflare Worker the manifest's zip addresses point at: counts each download, sends it on to GitHub (design §13a). Plain JavaScript, no dependencies. |
 
 ## The two builds
 
@@ -67,11 +68,19 @@ tools/docker-10.10.sh load                             # install the 10.10 build
 JELLYFIN_TOKEN=… tools/live-check.py                   # play a film and an episode, check what was recorded (~2 min)
 tools/package.sh "What changed"                        # both zips + manifest.json
 JELLYFIN_TOKEN=… tools/catalog-install.py --server …   # install from the published repository, as an admin would
-tools/downloads.py                                     # downloads of each release, by Jellyfin version
+(cd services/downloads && node --test)                 # the downloads Worker
+tools/check-release.sh                                 # each zip of the release, through the published manifest, MD5 checked
+op run --env-file=.env.op -- tools/downloads.py        # downloads of each release: GitHub's, and the Worker's by Jellyfin version
 ```
 
-**Releasing:** `package.sh`, commit the manifest, then `gh release create v<release>` with both zips — the manifest
-already points at that tag. Check each zip downloads through the manifest with a matching MD5 before telling anyone.
+**Releasing:** `package.sh`, commit the manifest, push, then `gh release create v<release>` with both zips — the
+manifest already points at that tag. Then `tools/check-release.sh` before telling anyone. `package.sh` refuses while the
+downloads Worker does not answer: every install and update goes through it.
+
+**The downloads Worker** deploys with `cd services/downloads && wrangler deploy`, to the maintainer's Cloudflare
+account; ask first. It keeps no logs and writes only what `src/index.js` lists. Never add a log, an address, a country
+or an id to it. Its counts need `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics: Read) in
+`.env.op`.
 
 **Jellyfin restarts in-process and does not reload a build copied over the old one.** A new build needs the server
 process restarted: `load-local.sh` quits and reopens Jellyfin.app, and `docker-10.10.sh load` restarts the container.

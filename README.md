@@ -39,6 +39,10 @@ Works with **Jellyfin 10.10.7** and **Jellyfin 12.1 or later**. The right build 
 Updates install themselves, and the plugin restarts Jellyfin to finish them, at 04:00 when nothing is playing (a
 setting). With Playback Reporting installed it does not, and the settings page says when a new version is waiting.
 
+Downloads of the plugin are counted on their way to GitHub, by a small Cloudflare Worker that keeps the release, the
+build and the Jellyfin version of each one, and nothing about who downloaded it
+([services/downloads](services/downloads/src/index.js)). The plugin itself sends nothing for this.
+
 Recording starts straight away for everyone. Settings are under **Dashboard → Plugins → JellyMold Companion**:
 what to record, who to record, the shortest play that counts, how many backups to keep, and export.
 
@@ -58,7 +62,9 @@ The API is under `/JellyMold/v1` and uses a person's ordinary Jellyfin sign-in. 
 - [docs/design.md](docs/design.md) — the design, and every decision taken (§19)
 - [CLAUDE.md](CLAUDE.md) — how the project is run: the test servers, the rules, the tools
 - `tools/` — `load-local.sh` (install into a local Jellyfin.app), `docker-10.10.sh` and `setup-test-server.py` (a
-  Jellyfin 10.10.7 test server), `live-check.py` (an end-to-end check against a real server), `package.sh` (release)
+  Jellyfin 10.10.7 test server), `live-check.py` (an end-to-end check against a real server), `package.sh` and
+  `check-release.sh` (release), `downloads.py` (how many times each release was downloaded)
+- `services/downloads` — the Worker that counts downloads
 
 ```bash
 ~/.dotnet/dotnet test tests/JellyMoldCompanion.Core.Tests

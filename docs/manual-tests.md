@@ -171,3 +171,23 @@ episode was added there (its library is the maintainer's own). These need a pers
 | 6 | Read the setting's description on the settings page | Plain, and accurate about what is sent |
 | 7 | On JRDisk, once released and with your say-so | The same as 2 |
 
+
+## Downloads counted — 2026-11-28
+
+Checked on the Mac with the Worker running locally (`wrangler dev`): its 11 tests pass; a zip's address answers a 302 to
+the same zip on GitHub, and anything else a 404 that sends nobody anywhere; every one of the 16 versions in the
+manifest leads back to its own zip. The Docker 10.10.7 server, given a test repository whose zips went through the local
+Worker, installed 10.0.9.0 from it ("Plugin updated", the MD5 checked as usual), and its request named it
+`Jellyfin-Server/10.10.7`; the local 12.1 server's catalog request named it `Jellyfin-Server/12.1.0`.
+`check-release.sh` found both 0.9.0 zips through the local Worker with matching MD5s, and said plainly when a release
+was not in the manifest yet. `package.sh` stopped while the Worker was not deployed. Deployed the same day (with the
+maintainer's go-ahead): the packaging check passes, a zip's address leads through to GitHub, anything else is a 404,
+and one download marked as the release check was sent. Three GitHub downloads of 0.9.0 on 2026-11-28 were these checks:
+two of the 10.10 zip, one of the 12. Not yet seen: a count read back from Analytics Engine.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | The next release, then `tools/check-release.sh` | Both zips download through the Worker with matching MD5s |
+| 2 | With the token in `.env.op`, `op run --env-file=.env.op -- tools/downloads.py` the day after | The Docker server's update as a Jellyfin 10.10.7 download; the release check not in the table |
+| 3 | Once the local 12.1 server has updated | A download by Jellyfin 12.1.x, not *something else* |
+| 4 | Open the Worker in the Cloudflare dashboard | No logs kept; requests and errors are counts only |

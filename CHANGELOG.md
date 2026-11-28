@@ -3,6 +3,12 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **Downloads are counted.** From the next release the manifest sends each zip download through a small Cloudflare
+  Worker, which counts it (the release, the build and the Jellyfin version, nothing about who) and passes it on to the
+  same zip on GitHub. Nothing changes on a server, and the plugin sends nothing for this.
+
 ## 0.9.0 — 2026-11-27 (builds 10.0.9.0 and 12.0.9.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.9.0

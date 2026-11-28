@@ -897,6 +897,16 @@ Repositories*. Each version entry carries its zip's address, an **MD5** checksum
 installing), a changelog and its `targetAbi`. The manifest lists the 10.10 build and the 12 build side by
 side; each server installs the newest version its ABI allows. Intro Skipper's manifest is the model.
 
+**Downloads are counted, and nothing more** (§19, 23). Each version's zip address in the manifest is a small
+Cloudflare Worker (`services/downloads`), which writes one data point to Workers Analytics Engine and sends the
+download on to the same zip on GitHub. A data point holds the release, the build, the Jellyfin version the server
+names in its request (`Jellyfin-Server/10.10.7`, else *browser* or *other*), and whether it was our own check after
+publishing. No address, country, server id or user agent. The Worker keeps no logs; Analytics Engine keeps a data point
+for three months, and GitHub's own counts, which go on rising, are kept for good. Nothing new leaves anyone's server:
+it is the download a server makes anyway, to install or update. A server reads the manifest again before each download,
+so the Worker's address can change from one release to the next. But while the manifest points at it, every install
+and update depends on it, so packaging refuses to write a manifest pointing at a Worker that does not answer.
+
 **An update waits for a restart.** Jellyfin's *Update Plugins* task (at startup, then every 24 hours) installs a
 new version into a folder of its own and marks it *Restart*; the old one goes on running, marked *Superceded*, until
 the server restarts. Jellyfin never restarts by itself, and nothing tells an admin who does not open *My Plugins*,
@@ -1210,6 +1220,22 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     state in one request, for the multi-server merge. Small; left out of the list by mistake.
 
 
+### Decided 2026-11-28
+
+23. **Counting installs: downloads, not a check-in from the plugin (§13a).** Asked for by the maintainer: how many
+    servers run the plugin, without collecting anything about them. Two ways were weighed.
+    - **Counting the zip downloads servers already make**, through a Worker on their way to GitHub. Nothing new leaves
+      a server, and the plugin needs no setting. A download is an install or an update, and the two cannot be told
+      apart; a release's count a couple of weeks on is roughly the servers running it.
+    - **A weekly check-in from each server**, which would also see a server that never updates. But it is something new
+      sent off every server unasked (the README promises only the notifications are), it would need its own setting,
+      and to be honest about privacy it would be off until an admin turned it on, so it would count only those who did.
+
+    Downloads it is. Measured the same day: Jellyfin's requests name it `Jellyfin-Server/10.10.7` on the Docker
+    server and `Jellyfin-Server/12.1.0` on the local one, and a catalog install on 10.10.7 follows the Worker's redirect
+    and checks the MD5 as before. Anything the Worker does not recognise is counted as *other*. The Worker's address is
+    on `workers.dev` for now; a `jellymold.app` one is a change of one line at any release.
+
 ### Decided 2026-11-27
 
 22. **New episodes, for JellyMold's notifications, §16 idea 16**, asked for by the app's session to a contract it
@@ -1280,6 +1306,8 @@ Read from source on 2026-10-30: Jellyfin at tag `v10.10.7`, and each plugin at i
 | A new episode's series id unset when `ItemAdded` is raised during a scan | Seen on the Docker 10.10.7 server, 2026-11-27 |
 | An update waits for a restart; Jellyfin's own restart loads it; Playback Reporting 16 stops that restart on 10.10.7 | Tested 2026-11-19 on the Docker 10.10.7 server, with each plugin in and out; forum reports of the same error |
 | Template layout; manifest format and MD5 check | `jellyfin-plugin-template` (2024 layout), `MediaBrowser.Model/Updates/*`, `InstallationManager.cs` |
+| Jellyfin's requests naming it `Jellyfin-Server/<version>`; a catalog install following a redirect | Seen on the Docker 10.10.7 server and (the name) the local 12.1 server, 2026-11-28 |
+| Analytics Engine: 100,000 data points a day free, kept for three months | developers.cloudflare.com/analytics/analytics-engine, pricing and limits, read 2026-11-28 |
 | Chapter Segments Provider patterns | `jellyfin-plugin-chapter-segments` v1.0.0, `Configuration/PluginConfiguration.cs` |
 | A sign-in's device renamed by a request naming another `Device` or `Version` | `Jellyfin.Server.Implementations/Security/AuthorizationContext.cs` |
 | HLS master: subtitle playlists asked for in 30-second pieces, with the caller's token; the caller's address deciding the extra variants (read 2026-11-19, 10.10.7 and 12.1) | `Jellyfin.Api/Helpers/DynamicHlsHelper.cs` (`AddSubtitles`, `EnableAdaptiveBitrateStreaming`) |
