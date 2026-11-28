@@ -1,0 +1,16 @@
+// Counts downloads of the plugin's release zips and sends them on to GitHub: src/index.js says what it keeps.
+//
+//   cd services/downloads && wrangler deploy
+{
+  "name": "jellymold-companion-downloads",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+
+  // No logs. A request's log would hold the address and headers of the server that made it, which this Worker
+  // otherwise never keeps.
+  "observability": { "enabled": false },
+
+  "analytics_engine_datasets": [{ "binding": "DOWNLOADS", "dataset": "jellymold_companion_downloads" }]
+}

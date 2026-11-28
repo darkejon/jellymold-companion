@@ -16,3 +16,7 @@ test-media/
 
 # Docker test servers (tools/docker-10.10.sh): their config, and generated test accounts
 .docker/
+
+# Wrangler's local state (services/downloads)
+.wrangler/
+node_modules/
