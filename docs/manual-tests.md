@@ -183,11 +183,13 @@ Worker, installed 10.0.9.0 from it ("Plugin updated", the MD5 checked as usual),
 was not in the manifest yet. `package.sh` stopped while the Worker was not deployed. Deployed the same day (with the
 maintainer's go-ahead): the packaging check passes, a zip's address leads through to GitHub, anything else is a 404,
 and one download marked as the release check was sent. Three GitHub downloads of 0.9.0 on 2026-11-28 were these checks:
-two of the 10.10 zip, one of the 12. Not yet seen: a count read back from Analytics Engine.
+two of the 10.10 zip, one of the 12. Read back the same day through a read-only token (Account Analytics: Read, the
+account from Wrangler's sign-in): the one download recorded was that check, as 0.9.0, the 12 build, *something else*
+(curl), marked as a check; `downloads.py` left it out of its table. Not yet seen: a download by a real server.
 
 | # | Do this | Expect |
 |---|---|---|
 | 1 | The next release, then `tools/check-release.sh` | Both zips download through the Worker with matching MD5s |
-| 2 | With the token in `.env.op`, `op run --env-file=.env.op -- tools/downloads.py` the day after | The Docker server's update as a Jellyfin 10.10.7 download; the release check not in the table |
+| 2 | The day after the next release, `op run --env-file=.env.op -- tools/downloads.py` | The Docker server's update as a Jellyfin 10.10.7 download; the release check not in the table |
 | 3 | Once the local 12.1 server has updated | A download by Jellyfin 12.1.x, not *something else* |
 | 4 | Open the Worker in the Cloudflare dashboard | No logs kept; requests and errors are counts only |

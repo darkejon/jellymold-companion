@@ -79,8 +79,8 @@ downloads Worker does not answer: every install and update goes through it.
 
 **The downloads Worker** deploys with `cd services/downloads && wrangler deploy`, to the maintainer's Cloudflare
 account; ask first. It keeps no logs and writes only what `src/index.js` lists. Never add a log, an address, a country
-or an id to it. Its counts need `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics: Read) in
-`.env.op`.
+or an id to it. Its counts need `CLOUDFLARE_ANALYTICS_TOKEN` (Account Analytics: Read, the VirtueApps account) in
+`.env.op`; `downloads.py` takes the account from Wrangler's sign-in.
 
 **Jellyfin restarts in-process and does not reload a build copied over the old one.** A new build needs the server
 process restarted: `load-local.sh` quits and reopens Jellyfin.app, and `docker-10.10.sh load` restarts the container.

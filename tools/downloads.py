@@ -14,8 +14,9 @@ GitHub's counts are kept for good but include our own check after publishing (on
 leave that check out and say which Jellyfin version downloaded, but Analytics Engine keeps only 90 days. Neither holds
 anything about who downloaded: the Worker keeps a release, a build, a Jellyfin version and nothing else.
 
-The Worker's counts need CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_ANALYTICS_TOKEN (a token allowed Account Analytics: Read)
-in the environment, from 1Password through .env.op. The token goes to curl on its standard input, never as an argument.
+The Worker's counts need CLOUDFLARE_ANALYTICS_TOKEN (a token allowed Account Analytics: Read) in the environment, from
+1Password through .env.op. The token goes to curl on its standard input, never as an argument. The account is the one
+Wrangler is signed in to; CLOUDFLARE_ACCOUNT_ID chooses one if it is signed in to several.
 """
 import json
 import os
@@ -66,31 +67,51 @@ def github():
     print("Each count includes our own MD5 check after publishing: one download of each zip.")
 
 
-def sql(account, token, query):
-    """One query to Analytics Engine's SQL API, through curl: Python.org's Python here has no root certificates."""
-    config = (f'url = "https://api.cloudflare.com/client/v4/accounts/{account}/analytics_engine/sql"\n'
+def cloudflare(token, path, body=None):
+    """One call to Cloudflare's API, through curl: Python.org's Python here has no root certificates."""
+    config = (f'url = "https://api.cloudflare.com/client/v4/{path}"\n'
               f'header = "Authorization: Bearer {token}"\n')
-    result = subprocess.run(["curl", "-sS", "--fail-with-body", "--config", "-", "--data-binary", query],
-                            input=config, capture_output=True, text=True)
+    command = ["curl", "-sS", "--fail-with-body", "--config", "-"] + (["--data-binary", body] if body else [])
+    result = subprocess.run(command, input=config, capture_output=True, text=True)
     if result.returncode != 0:
-        raise SystemExit(f"Analytics Engine refused the query: {result.stdout.strip() or result.stderr.strip()}")
-    return json.loads(result.stdout)["data"]
+        raise SystemExit(f"Cloudflare refused {path.split('/')[-1]}: {result.stdout.strip() or result.stderr.strip()}")
+    return json.loads(result.stdout)
+
+
+def account():
+    """
+    The account the Worker runs on. A token doesn't say which account it is for, and one allowed only Account Analytics:
+    Read can't ask Cloudflare, so the account comes from Wrangler, which deploys the Worker and is signed in to it.
+    """
+    if chosen := os.environ.get("CLOUDFLARE_ACCOUNT_ID"):
+        return chosen
+    try:
+        result = subprocess.run(["wrangler", "whoami", "--json"], capture_output=True, text=True)
+        accounts = json.loads(result.stdout).get("accounts", []) if result.returncode == 0 else None
+    except (FileNotFoundError, ValueError):
+        accounts = None
+    if accounts is None:
+        raise SystemExit("Wrangler isn't signed in to Cloudflare, so the account isn't known: wrangler login")
+    if len(accounts) != 1:
+        raise SystemExit(f"Wrangler is signed in to {len(accounts)} accounts: set CLOUDFLARE_ACCOUNT_ID to the one the "
+                         "Worker runs on (wrangler whoami lists them).")
+    return accounts[0]["id"]
 
 
 def worker():
-    account, token = os.environ.get("CLOUDFLARE_ACCOUNT_ID"), os.environ.get("CLOUDFLARE_ANALYTICS_TOKEN")
-    if not account or not token:
-        print("\nThe Worker's counts need CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_ANALYTICS_TOKEN: "
-              "op run --env-file=.env.op -- tools/downloads.py")
+    token = os.environ.get("CLOUDFLARE_ANALYTICS_TOKEN")
+    if not token:
+        print("\nThe Worker's counts need CLOUDFLARE_ANALYTICS_TOKEN: op run --env-file=.env.op -- tools/downloads.py")
         return
+    account_id = account()
 
     def counts(days):
-        rows = sql(account, token, f"""
+        rows = cloudflare(token, f"accounts/{account_id}/analytics_engine/sql", f"""
             SELECT blob1 AS release, index1 AS build, blob2 AS jellyfin, SUM(_sample_interval) AS downloads
             FROM {DATASET}
             WHERE blob3 = 'server' AND timestamp > NOW() - INTERVAL '{days}' DAY
             GROUP BY release, build, jellyfin
-            FORMAT JSON""")
+            FORMAT JSON""")["data"]
         return {(r["release"], r["build"], r["jellyfin"]): int(float(r["downloads"])) for r in rows}
 
     quarter, week = counts(90), counts(7)
