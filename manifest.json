@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/darkejon/jellymold-companion/main/images/jellymold-companion.png",
     "versions": [
       {
+        "version": "12.0.10.1",
+        "changelog": "Reviews' words up to 700 characters, from 280, in one paragraph, to match JellyMold; /Info says the limit, so JellyMold fits its words to 0.10.0 servers instead of losing the rating.",
+        "targetAbi": "12.1.0.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.10.1/jellymold-companion_12.0.10.1.zip",
+        "checksum": "81e0c7b9e146659ade6f97f16cafc8ef",
+        "timestamp": "2026-11-30T21:30:57Z"
+      },
+      {
         "version": "12.0.10.0",
         "changelog": "Each person's own ratings and short reviews from JellyMold, kept on the server: private to them, and in their export. /Info says whether each person is linked to Jellyfin's Trakt plugin.",
         "targetAbi": "12.1.0.0",
@@ -79,6 +87,14 @@
         "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.3.0/jellymold-companion_12.0.3.0.zip",
         "checksum": "33088bcf91d88a016b22f97f9de2f9b7",
         "timestamp": "2026-10-30T19:59:08Z"
+      },
+      {
+        "version": "10.0.10.1",
+        "changelog": "Reviews' words up to 700 characters, from 280, in one paragraph, to match JellyMold; /Info says the limit, so JellyMold fits its words to 0.10.0 servers instead of losing the rating.",
+        "targetAbi": "10.10.7.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.10.1/jellymold-companion_10.0.10.1.zip",
+        "checksum": "ebb61c6abdda42f77cd05fc607b47761",
+        "timestamp": "2026-11-30T21:30:57Z"
       },
       {
         "version": "10.0.10.0",
