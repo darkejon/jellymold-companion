@@ -1267,8 +1267,14 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     waits for it.
     - **Called reviews**, not ratings: `/Items/{itemId}/Ratings` is other sites' (idea 13). `GET`, `PUT` and
       `DELETE /Items/{itemId}/Review`, and `GET /Reviews?Since=` for keeping a device in step.
-    - **Half stars × 2, 1 to 10**: Trakt's own scale, so the app sends Trakt the same number. **Words up to 280
-      characters as a person counts them** (grapheme clusters, as Swift counts), the app's own cap.
+    - **Half stars × 2, 1 to 10**: Trakt's own scale, so the app sends Trakt the same number. **Words up to 700
+      characters as a person counts them** (grapheme clusters, as Swift counts), the app's own cap, **in one paragraph**:
+      each line break becomes a space, as the app keeps them. Both changed the same day, in 0.10.1 (the maintainer's
+      decision, from the app's session): 280 at first, raised to fill the share card at twice its height, about eighteen
+      lines; and line breaks became spaces because a blank line takes a card's room without counting against the
+      limit. 0.10.0 refuses a rating whose words are over 280 (a 400), the stars with them, hence 0.10.1 the same
+      day; and `/Info` says the number (`Reviews.TextCharacters`), as the app's session asked, and the app
+      sends a server that does not say it words cut to 280, at a word, keeping the whole note on the device.
     - **The latest rating wins, by when the person made it** (`RatedAt`, by the device's clock), not by when it reaches
       the server: a phone that rated offline at 20:00 does not undo the iPad's rating at 20:05 when it lands. No version
       to name and no 412, unlike `/Store` (idea 1): each review has one author, so there is nothing to merge, and the

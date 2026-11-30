@@ -222,3 +222,4 @@ session has built against this.
 | 8 | With your say-so, the same as 6 on the Docker 10.10.7 server, with Trakt version 26 | The same |
 | 9 | In the app, with *Send ratings to Trakt* on, rate an episode | It appears in your ratings on trakt.tv (the app sends it, through the Trakt plugin) |
 | 10 | On JRDisk (Jellyfin 12, with the Trakt plugin and an account linked to it), once it runs 12.0.10.0: open the app's *Your ratings* settings, or `/JellyMold/v1/Info` in a browser signed in as the linked account | *Keep ratings on JRDisk* can be switched on; `You.Trakt` is `Installed: true, Linked: true` — the first linked account seen |
+| 11 | Once 0.10.1 is installed: in the app, write a review of about 600 characters with a blank line in it, and save | It reaches the server whole, as one paragraph (`/JellyMold/v1/Items/{id}/Review` shows it); a 0.10.0 server answers it with a 400 instead, in the app's log |

@@ -95,6 +95,7 @@ Whether the plugin is here, and the rules it counts by.
   "Rules": { "CompletionPercent": 90, "AudioBookCompletionMinutesLeft": 5, "MusicListenedFraction": 0.5,
              "MusicListenedSeconds": 240, "MinimumVideoSeconds": 60, "MinimumMusicSeconds": 30,
              "MinimumAudioBookSeconds": 60, "RecordedKinds": ["Audio", "AudioBook", "Episode", "Movie", "Video"] },
+  "Reviews": { "TextCharacters": 700 },
   "You": { "UserId": "…", "IsAdmin": false, "Recorded": true, "RecordingSince": "2026-10-30T17:07:48Z",
            "Trakt": { "Installed": true, "Linked": true } }
 }
@@ -102,7 +103,9 @@ Whether the plugin is here, and the rules it counts by.
 
 **`reviews`** (from release 0.10.0) is in `Features` where the plugin keeps each person's ratings and short reviews
 ([Reviews](#reviews-design-16-idea-17), below). A plugin that answers `/Info` without it is installed but too old for
-them.
+them. **`Reviews.TextCharacters`** (from release 0.10.1) is how many characters of words a review may have,
+counted as a person counts them: 700. Absent on 0.10.0, which takes 280 and refuses a rating whose words are longer, so
+an app fits its words to the number, or to 280 where it is absent.
 
 **`You.Trakt`** (from release 0.10.0; absent before it) says whether Jellyfin's Trakt plugin is running on the server,
 and whether the caller has linked their Trakt account to it, which the Trakt plugin's own calls tell only admins. It is
@@ -427,8 +430,10 @@ the **Ratings** above, which are other sites'.
 
 - **`Rating`** is 1 to 10, half stars × 2: 7 is ★★★½, 10 is five stars, 1 is half a star. It is Trakt's scale, so the
   same number goes to Trakt. **400** for anything else, or for none.
-- **`Text`** is optional: at most **280 characters as a person counts them** (an emoji with a skin tone is one, as
-  Swift's `String.count` has it), trimmed; empty is none. **400** when longer.
+- **`Text`** is optional, and **one paragraph**: each line break becomes a space (unless one is there already), then
+  it is trimmed; empty is none. At most **700 characters as a person counts them** (an emoji with a skin tone is one, as
+  Swift's `String.count` has it), after that: `/Info`'s `Reviews.TextCharacters`. **400** when longer. *Release 0.10.0
+  took 280 and kept line breaks, and says no number: it refuses longer words with a 400, the rating with them.*
 - **`RatedAt`** is when the person rated it, by their device's clock, in UTC; the server's time when it is left out.
   **The latest rating wins**, by `RatedAt`, not by which device reaches the server first: a rating older than the one
   held, or than the person's deletion of it, changes nothing, and the answer is the newer one for the app to take. No
