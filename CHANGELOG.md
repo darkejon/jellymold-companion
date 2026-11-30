@@ -3,7 +3,9 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
-## Unreleased
+## 0.10.1 — 2026-11-30 (builds 10.0.10.1 and 12.0.10.1)
+
+https://github.com/darkejon/jellymold-companion/releases/tag/v0.10.1
 
 - **Longer reviews.** A review's words can be up to 700 characters, from 280, to match JellyMold, whose share card now
   grows to hold them. They are one paragraph: line breaks become spaces, as JellyMold keeps them. Release 0.10.0 refused
