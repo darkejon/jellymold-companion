@@ -3,7 +3,9 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
-## Unreleased
+## 0.10.0 — 2026-11-30 (builds 10.0.10.0 and 12.0.10.0)
+
+https://github.com/darkejon/jellymold-companion/releases/tag/v0.10.0
 
 - **Ratings and short reviews, kept on your server.** The ratings each person gives in JellyMold — half stars out of
   five, for films, episodes and whole series, with a few words if they like — are kept on their own server: private to
@@ -14,7 +16,7 @@ build for Jellyfin 12 (design §13a). Both come from the same release.
   and whether they have linked their Trakt account to it, which the Trakt plugin tells only admins, so JellyMold can
   send ratings to Trakt through it or say who to ask. Only that yes or no is read; the Trakt plugin's keys are never
   copied, kept or shown.
-- **Downloads are counted.** From the next release the manifest sends each zip download through a small Cloudflare
+- **Downloads are counted.** From this release the manifest sends each zip download through a small Cloudflare
   Worker, which counts it (the release, the build and the Jellyfin version, nothing about who) and passes it on to the
   same zip on GitHub. Nothing changes on a server, and the plugin sends nothing for this.
 
