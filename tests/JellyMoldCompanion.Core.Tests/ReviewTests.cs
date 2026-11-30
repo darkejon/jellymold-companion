@@ -218,17 +218,37 @@ public class ReviewTests
     }
 
     [Fact]
-    public void TheWordsAreAtMost280CharactersAsAPersonCountsThem()
+    public void TheWordsAreAtMost700CharactersAsAPersonCountsThem()
     {
         Assert.Null(Reviews.Text("   "));
         Assert.Null(Reviews.Text(null));
-        Assert.Equal(280, Reviews.Text(new string('a', 280))!.Length);
-        Assert.Throws<AppDataException>(() => Reviews.Text(new string('a', 281)));
+        Assert.Equal(700, Reviews.Text(new string('a', 700))!.Length);
+        Assert.Throws<AppDataException>(() => Reviews.Text(new string('a', 701)));
 
-        // An emoji with a skin tone is four UTF-16 units and one character: 280 of them fit.
-        var thumbs = string.Concat(Enumerable.Repeat("👍🏽", 280));
+        // An emoji with a skin tone is four UTF-16 units and one character: 700 of them fit.
+        var thumbs = string.Concat(Enumerable.Repeat("👍🏽", 700));
         Assert.Equal(thumbs, Reviews.Text(thumbs));
         Assert.Throws<AppDataException>(() => Reviews.Text(thumbs + "!"));
+    }
+
+    [Theory]
+    [InlineData("Line one\nline two", "Line one line two")]
+    [InlineData("Pasted\r\nfrom Notes", "Pasted from Notes")]
+    [InlineData("Two\n\nparagraphs", "Two paragraphs")]
+    [InlineData("Ends with a space \nthen more", "Ends with a space then more")]
+    [InlineData("\nStarts and ends with breaks\n", "Starts and ends with breaks")]
+    [InlineData("A line separator\u2028and a paragraph one\u2029too", "A line separator and a paragraph one too")]
+    [InlineData("No breaks at all", "No breaks at all")]
+    public void TheWordsAreOneParagraphAsJellyMoldKeepsThem(string sent, string kept) =>
+        Assert.Equal(kept, Reviews.Text(sent));
+
+    [Fact]
+    public void ABreakDoesNotCountAgainstTheLimitTwice()
+    {
+        // 350 characters, a blank line, 350 more: one paragraph of 701 with its space, so one too many.
+        var half = new string('a', 350);
+        Assert.Throws<AppDataException>(() => Reviews.Text(half + "\n\n" + half));
+        Assert.Equal(700, Reviews.Text(half + "\n\n" + half[1..])!.Length);
     }
 
     [Fact]

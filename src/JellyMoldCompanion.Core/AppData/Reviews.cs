@@ -12,7 +12,7 @@ public sealed record ReviewInput
     /// <summary>1 to 10: half stars × 2, so 7 is three and a half stars.</summary>
     public int? Rating { get; init; }
 
-    /// <summary>A few words of the person's own, or null. At most 280 characters.</summary>
+    /// <summary>A few words of the person's own, or null: one paragraph, at most 700 characters.</summary>
     public string? Text { get; init; }
 
     /// <summary>When the person rated it, by their device's clock. The server's time when left out.</summary>
@@ -30,8 +30,11 @@ public static class Reviews
 {
     public const int MaxRating = 10;
 
-    /// <summary>Characters as a person counts them (an emoji is one), as JellyMold caps it.</summary>
-    public const int MaxTextCharacters = 280;
+    /// <summary>
+    /// Characters as a person counts them (an emoji is one), as JellyMold caps it: about eighteen lines of its share
+    /// card at twice its height (raised from 280 on 2026-11-30, the maintainer's decision).
+    /// </summary>
+    public const int MaxTextCharacters = 700;
 
     /// <summary>A guard on the text's raw length, so a few hundred joined emoji cannot make one enormous character.</summary>
     private const int MaxTextUtf16 = MaxTextCharacters * 10;
@@ -127,10 +130,10 @@ public static class Reviews
         return true;
     }
 
-    /// <summary>The words as kept: trimmed, null for none, refused when too long.</summary>
+    /// <summary>The words as kept: one paragraph, trimmed, null for none, refused when too long.</summary>
     public static string? Text(string? text)
     {
-        var trimmed = text?.Trim();
+        var trimmed = text is null ? null : OneParagraph(text).Trim();
         if (string.IsNullOrEmpty(trimmed))
         {
             return null;
@@ -142,6 +145,39 @@ public static class Reviews
         }
 
         return trimmed;
+    }
+
+    /// <summary>
+    /// Line breaks as spaces, pasted ones included: the words are one paragraph, since a blank line takes a card's room
+    /// without counting against the limit. JellyMold's own rule (<c>ViewerRating.flattened</c>): each break becomes a
+    /// space, unless a space is there already. A CR LF is one break, as a person sees it.
+    /// </summary>
+    public static string OneParagraph(string text)
+    {
+        if (text.IndexOfAny(['\n', '\r', '\u000B', '\u000C', '\u0085', '\u2028', '\u2029']) < 0)
+        {
+            return text;
+        }
+
+        var paragraph = new System.Text.StringBuilder(text.Length);
+        var characters = StringInfo.GetTextElementEnumerator(text);
+        while (characters.MoveNext())
+        {
+            var character = characters.GetTextElement();
+            if (character is "\r\n" or "\n" or "\r" or "\u000B" or "\u000C" or "\u0085" or "\u2028" or "\u2029")
+            {
+                if (paragraph.Length == 0 || paragraph[^1] != ' ')
+                {
+                    paragraph.Append(' ');
+                }
+            }
+            else
+            {
+                paragraph.Append(character);
+            }
+        }
+
+        return paragraph.ToString();
     }
 
     /// <summary>When it was rated: the device's time, if it is a believable one; the server's when none was given.</summary>

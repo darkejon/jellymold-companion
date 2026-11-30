@@ -28,7 +28,7 @@ public sealed class ReviewsController : CompanionControllerBase
     public ReviewsController(CompanionService companion) => _companion = companion;
 
     /// <param name="Rating">1 to 10: half stars × 2, so 7 is three and a half stars.</param>
-    /// <param name="Text">A few words, or null. At most 280 characters.</param>
+    /// <param name="Text">A few words, or null: one paragraph (line breaks become spaces), at most 700 characters.</param>
     /// <param name="RatedAt">When the person rated it, by their device's clock, in UTC. Now when left out.</param>
     public sealed record ReviewRequest(int? Rating, string? Text, DateTime? RatedAt);
 

@@ -77,6 +77,7 @@ try:
     _, info = call("GET", "/JellyMold/v1/Info", token=admin)
     print(f"  Plugin {info['PluginVersion']} on Jellyfin {info['Server']['Version']}; You.Trakt = {info['You'].get('Trakt')}")
     check("/Info lists reviews", "reviews" in info["Features"])
+    check("/Info says how long a review's words may be", info.get("Reviews") == {"TextCharacters": 700}, f"{info.get('Reviews')}")
     trakt = info["You"].get("Trakt")
     check("/Info says whether Trakt is here", isinstance(trakt, dict) and isinstance(trakt.get("Installed"), bool))
 
@@ -125,14 +126,16 @@ try:
         ("a season is refused", season["Id"], {"Rating": 6}, 400),
         ("11 is refused", film["Id"], {"Rating": 11}, 400),
         ("no rating is refused", film["Id"], {"Text": "Words alone"}, 400),
-        ("281 characters are refused", film["Id"], {"Rating": 6, "Text": "a" * 281}, 400),
+        ("701 characters are refused", film["Id"], {"Rating": 6, "Text": "a" * 701}, 400),
         ("a day ahead is refused", film["Id"], {"Rating": 6, "RatedAt": when(24 * 60)}, 400),
         ("an unknown item is 404", uuid.uuid4().hex, {"Rating": 6}, 404),
     ]:
         status, got = rate(item_id, body)
         check(what, status == expected, f"{status} {got}")
-    status, got = rate(film["Id"], {"Rating": 7, "Text": "👍🏽" * 280, "RatedAt": when(0)})
-    check("280 emoji fit", status == 200 and got["Text"] == "👍🏽" * 280, f"{status}")
+    status, got = rate(film["Id"], {"Rating": 7, "Text": "👍🏽" * 700, "RatedAt": when(0)})
+    check("700 emoji fit", status == 200 and got["Text"] == "👍🏽" * 700, f"{status}")
+    status, got = rate(film["Id"], {"Rating": 7, "Text": "Two lines,\r\nkept as one.", "RatedAt": when(0)})
+    check("line breaks become a space", status == 200 and got["Text"] == "Two lines, kept as one.", f"{status} {got}")
 
     status, feed = call("GET", "/JellyMold/v1/Reviews", query={"Since": token}, token=admin)
     ids = {r["ItemId"] for r in feed["Changed"]}

@@ -112,6 +112,9 @@ public sealed class CompanionController : CompanionControllerBase
                 MinimumAudioBookSeconds = rules.MinimumAudioBook.TotalSeconds,
                 RecordedKinds = scope.Kinds.Select(k => k.ToString()).OrderBy(k => k).ToList(),
             },
+            // How long a review's words may be (§16 idea 17), so an app can fit them to an older server: absent before
+            // this, where the limit was 280.
+            Reviews = new { TextCharacters = global::JellyMoldCompanion.AppData.Reviews.MaxTextCharacters },
             You = new
             {
                 UserId = caller,
