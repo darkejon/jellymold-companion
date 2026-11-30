@@ -1,6 +1,9 @@
 namespace JellyMoldCompanion.Model;
 
-/// <summary>The kinds of item the plugin records (design §6.6). Anything else never reaches the recorder.</summary>
+/// <summary>
+/// The kinds of item the plugin records (design §6.6). Anything else never reaches the recorder — except a series as a
+/// whole, which is never played or recorded, only reviewed (§16 idea 17).
+/// </summary>
 public enum MediaKind
 {
     Movie,
@@ -10,6 +13,8 @@ public enum MediaKind
     /// <summary>A music track.</summary>
     Audio,
     AudioBook,
+    /// <summary>A series as a whole: kept only for a person's review of it, never recorded.</summary>
+    Series,
 }
 
 /// <summary>

@@ -66,10 +66,11 @@ public sealed class CompanionController : CompanionControllerBase
             ApiVersion,
             // "ratings" only while there is an MDBList key MDBList has accepted, so an app offers its sources only where
             // they can be given (§16 idea 13). "hlsSubtitles": the HLS master with subtitles that keep time (idea 14).
+            // "reviews": each person's own ratings and short reviews (idea 17).
             Features = new[]
             {
                 "history", "summary", "changes", "clientSessions", "export", "sessions", "imports",
-                "store", "household", "quiz", "segments", "home", "pictureCrop", "statsPage", "hlsSubtitles",
+                "store", "household", "quiz", "segments", "home", "pictureCrop", "statsPage", "hlsSubtitles", "reviews",
             }.Concat(_ratings.Offering ? ["ratings"] : Array.Empty<string>())
                 // "episodeNotifications" while the plugin tells JellyMold apps about new episodes (§16 idea 16): the app
                 // offers its "Each episode" switch only where it is listed.
@@ -168,7 +169,7 @@ public sealed class CompanionController : CompanionControllerBase
         var kinds = new List<MediaKind>();
         foreach (var name in (kind ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!Enum.TryParse<MediaKind>(name, ignoreCase: true, out var parsed))
+            if (!Enum.TryParse<MediaKind>(name, ignoreCase: true, out var parsed) || parsed == MediaKind.Series)
             {
                 return Problem(StatusCodes.Status400BadRequest, $"Unknown kind '{name}'. Use Movie, Episode, Video, Audio or AudioBook.");
             }
@@ -286,7 +287,8 @@ public sealed class CompanionController : CompanionControllerBase
                 return Problem(StatusCodes.Status403Forbidden, "Only an administrator can export everyone's history.");
             }
 
-            people = _companion.Queries.Users().Select(u => u.UserId).ToList();
+            // Everyone recorded, and anyone who is not but has reviews here.
+            people = _companion.Queries.Users().Select(u => u.UserId).Union(_companion.Queries.Reviewers()).ToList();
         }
         else if (TryResolve(userId, out var user, out var refusal))
         {

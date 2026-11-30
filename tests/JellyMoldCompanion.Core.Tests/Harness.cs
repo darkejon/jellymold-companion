@@ -72,6 +72,16 @@ public sealed class Harness : IDisposable
         ProviderIds = new Dictionary<string, string> { ["Tmdb"] = tmdb },
     };
 
+    /// <summary>A series as a whole, as it is kept for a review of it.</summary>
+    public static MediaSnapshot Show(string tvdb = "73244", string tmdb = "580") => new()
+    {
+        ItemId = Guid.Parse("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+        Kind = MediaKind.Series,
+        Name = "Deep Space Nine",
+        ProductionYear = 1993,
+        ProviderIds = new Dictionary<string, string> { ["Tvdb"] = tvdb, ["Tmdb"] = tmdb },
+    };
+
     public static MediaSnapshot Song(int seconds = 200) => new()
     {
         ItemId = Guid.Parse("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"),

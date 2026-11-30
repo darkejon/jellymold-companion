@@ -7,7 +7,11 @@ using Microsoft.Data.Sqlite;
 namespace JellyMoldCompanion.AppData;
 
 /// <summary>Something an app asked for that cannot be done, with a reason a person can read.</summary>
-public sealed class AppDataException(string message) : Exception(message);
+/// <param name="notFound">The thing asked about is not here (a 404), rather than the request being wrong (a 400).</param>
+public sealed class AppDataException(string message, bool notFound = false) : Exception(message)
+{
+    public bool NotFound { get; } = notFound;
+}
 
 // — Documents (design §16 idea 1) —
 

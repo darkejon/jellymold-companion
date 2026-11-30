@@ -43,6 +43,15 @@ public static class MediaKeys
 
                 break;
 
+            case MediaKind.Series:
+                // A series as a whole (kept for a review of it): its own keys, apart from a film's and its episodes'.
+                foreach (var (provider, id) in Present(item.ProviderIds, Providers))
+                {
+                    keys.Add($"{provider}-series:{id}");
+                }
+
+                break;
+
             case MediaKind.Audio:
                 foreach (var (provider, id) in Present(item.ProviderIds, MusicProviders))
                 {

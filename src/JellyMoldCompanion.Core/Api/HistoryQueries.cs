@@ -21,7 +21,7 @@ public interface ILibraryFacts
 /// Everything the API reads (design §9). Each call opens its own read-only connection, so reads never wait on the
 /// recorder (WAL) and never write.
 /// </summary>
-public sealed class HistoryQueries
+public sealed partial class HistoryQueries
 {
     /// <summary>Statuses that count: watched, under way, or given up on (whose time still counts).</summary>
     private const string Counted = "('in-progress', 'completed', 'abandoned')";
@@ -582,6 +582,8 @@ public sealed class HistoryQueries
             JsonSerializer.Serialize(writer, ReadEntries(c, $"{EntrySelect} WHERE v.user_id = $u AND v.status IN {Counted} AND v.superseded_by IS NULL ORDER BY v.started_at;", ("$u", Id(userId))));
             writer.WritePropertyName("Sessions");
             JsonSerializer.Serialize(writer, ReadSessions(c, $"{SessionSelect} WHERE s.user_id = $u ORDER BY s.started_at;", ("$u", Id(userId))));
+            writer.WritePropertyName("Reviews");
+            JsonSerializer.Serialize(writer, StandingReviews(c, userId));
             writer.WriteEndObject();
         }
 
@@ -592,7 +594,9 @@ public sealed class HistoryQueries
     public void ExportCsv(TextWriter output, IReadOnlyList<Guid> userIds)
     {
         using var c = _database.Open(readOnly: true);
-        output.WriteLine("user,started_at,completed_at,status,kind,source,type,title,series,season,episode,album,artist,year,runtime_seconds,actual_seconds,credited_seconds,tmdb,imdb,tvdb,in_library");
+        // One row a viewing, then one a review (kind "Review"), each person's in turn. A review row fills only the
+        // columns about the item, and the last three; a viewing leaves those three empty.
+        output.WriteLine("user,started_at,completed_at,status,kind,source,type,title,series,season,episode,album,artist,year,runtime_seconds,actual_seconds,credited_seconds,tmdb,imdb,tvdb,in_library,rated_at,stars,review");
         foreach (var userId in userIds)
         {
             var name = User(userId)?.Name ?? userId.ToString("N");
@@ -611,10 +615,30 @@ public sealed class HistoryQueries
                     e.Item.RuntimeSeconds?.ToString("0", CultureInfo.InvariantCulture) ?? string.Empty,
                     e.ActualSeconds.ToString("0", CultureInfo.InvariantCulture), e.CreditedSeconds.ToString("0", CultureInfo.InvariantCulture),
                     Provider("Tmdb"), Provider("Imdb"), Provider("Tvdb"), e.Item.InLibrary ? "yes" : "no",
+                    string.Empty, string.Empty, string.Empty,
+                }.Select(Csv)));
+            }
+
+            foreach (var review in StandingReviews(c, userId))
+            {
+                var item = review.Item;
+                output.WriteLine(string.Join(',', new[]
+                {
+                    name, string.Empty, string.Empty, string.Empty, "Review", string.Empty, item.Type, item.Name, item.SeriesName ?? string.Empty,
+                    item.SeasonNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                    item.EpisodeNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                    string.Empty, string.Empty,
+                    item.ProductionYear?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                    string.Empty, string.Empty, string.Empty,
+                    ProviderOf(item, "Tmdb"), ProviderOf(item, "Imdb"), ProviderOf(item, "Tvdb"), item.InLibrary ? "yes" : "no",
+                    review.RatedAt.ToString("o", CultureInfo.InvariantCulture), Stars(review.Rating ?? 0), review.Text ?? string.Empty,
                 }.Select(Csv)));
             }
         }
     }
+
+    private static string ProviderOf(ItemRef item, string key) =>
+        item.ProviderIds.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value ?? string.Empty;
 
     private static string Csv(string value) =>
         value.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"" : value;

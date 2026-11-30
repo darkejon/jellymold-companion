@@ -76,6 +76,45 @@ public sealed class JellyfinHost : ILibraryFacts
 
     public MediaSnapshot? SnapshotById(Guid itemId) => Snapshot(_library.GetItemById(itemId));
 
+    /// <summary>
+    /// Something a person may rate (§16 idea 17): a film, an episode or a series as a whole, that they can see. Null
+    /// with no refusal when there is no such item in the library for them — gone, or hidden from them — so only what was
+    /// kept of something they already watched or rated can be. A refusal, in words, for anything else, a season included.
+    /// </summary>
+    public (MediaSnapshot? Item, string? Refusal) ReviewSubject(Guid itemId, Guid userId)
+    {
+        var item = _library.GetItemById<BaseItem>(itemId, userId);
+        switch (item)
+        {
+            case null:
+                return (null, null);
+
+            case Season:
+                return (null, "Seasons are not rated: rate the series, or an episode.");
+
+            case Series series:
+                var library = _library.GetCollectionFolders(series).FirstOrDefault();
+                return (new MediaSnapshot
+                {
+                    ItemId = series.Id,
+                    Kind = MediaKind.Series,
+                    Name = series.Name ?? string.Empty,
+                    OriginalTitle = series.OriginalTitle,
+                    ProductionYear = series.ProductionYear,
+                    PremiereDate = series.PremiereDate,
+                    ProviderIds = new Dictionary<string, string>(series.ProviderIds ?? new Dictionary<string, string>()),
+                    LibraryId = library?.Id,
+                    LibraryName = library?.Name,
+                }, null);
+
+            case Movie or Episode when Snapshot(item) is { Kind: MediaKind.Movie or MediaKind.Episode } snapshot:
+                return (snapshot, null);
+
+            default:
+                return (null, "Films, episodes and series can be rated, and nothing else.");
+        }
+    }
+
     /// <param name="withLibrary">Which library it is in — a walk up its parents, left out when indexing the whole library.</param>
     private MediaSnapshot? Build(BaseItem item, bool withLibrary)
     {

@@ -80,6 +80,35 @@ public sealed record EventEntry(DateTime At, string Kind, Guid? ItemId, Guid? Se
 
 public sealed record Page<T>(IReadOnlyList<T> Items, int TotalRecordCount, int StartIndex);
 
+/// <summary>
+/// A person's rating of a film, episode or series, with their words if any (design §16 idea 17). A deleted one, in the
+/// change feed only, has no rating or words, and <see cref="RatedAt"/> is when it was deleted.
+/// </summary>
+public sealed record Review
+{
+    public required Guid ItemId { get; init; }
+    /// <summary>1 to 10: half stars × 2, so 7 is three and a half stars. Null once deleted.</summary>
+    public int? Rating { get; init; }
+    public string? Text { get; init; }
+    /// <summary>When the person rated it (or deleted it), by their device's clock. The latest wins.</summary>
+    public required DateTime RatedAt { get; init; }
+    /// <summary>When the server took it.</summary>
+    public required DateTime UpdatedAt { get; init; }
+    public bool Deleted { get; init; }
+    /// <summary>What the item was, kept so the review outlives it.</summary>
+    public required ItemRef Item { get; init; }
+}
+
+/// <summary>A person's reviews changed since a token: <c>GET /Reviews?Since=</c>, as <c>/Store/Changes</c>.</summary>
+public sealed record ReviewFeed
+{
+    /// <summary>Every review changed since the token, deletions included (<c>Deleted: true</c>).</summary>
+    public required IReadOnlyList<Review> Changed { get; init; }
+    public required string Next { get; init; }
+    public bool More { get; init; }
+    public bool Resync { get; init; }
+}
+
 public sealed record ChangeFeed
 {
     public required IReadOnlyList<HistoryEntry> Changed { get; init; }
