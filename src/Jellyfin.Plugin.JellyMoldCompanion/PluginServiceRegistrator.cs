@@ -37,6 +37,9 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<EpisodeNotifier>();
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<EpisodeNotifier>());
 
+        // Whether Jellyfin's Trakt plugin is here, and who is linked to it, for /Info (reviews sent on to Trakt).
+        serviceCollection.AddSingleton<TraktLink>();
+
         // Restarting Jellyfin, in quiet hours, to finish the plugin's own update.
         serviceCollection.AddSingleton<UpdateRestarter>();
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<UpdateRestarter>());

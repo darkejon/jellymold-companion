@@ -33,17 +33,20 @@ public sealed class CompanionController : CompanionControllerBase
     private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.PictureCropMeasurer _measurer;
     private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.RatingsFetcher _ratings;
     private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.UpdateRestarter _updates;
+    private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.TraktLink _trakt;
 
     public CompanionController(CompanionService companion, Imports.ImportService imports,
         global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.PictureCropMeasurer measurer,
         global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.RatingsFetcher ratings,
-        global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.UpdateRestarter updates)
+        global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.UpdateRestarter updates,
+        global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.TraktLink trakt)
     {
         _companion = companion;
         _imports = imports;
         _measurer = measurer;
         _ratings = ratings;
         _updates = updates;
+        _trakt = trakt;
     }
 
     // — Discovery (§9.2) —
@@ -58,6 +61,7 @@ public sealed class CompanionController : CompanionControllerBase
         var rules = _companion.Host.Rules(settings);
         var scope = global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.JellyfinHost.Scope(settings);
         var update = _updates.Plan;
+        var trakt = _trakt.For(caller);
         return new
         {
             Name = "JellyMold Companion",
@@ -114,6 +118,9 @@ public sealed class CompanionController : CompanionControllerBase
                 IsAdmin = CallerIsAdmin,
                 Recorded = caller is { } c && scope.Records(c),
                 RecordingSince = user?.RecordingSince?.UtcDateTime,
+                // Jellyfin's Trakt plugin, for sending a rating to Trakt through it (§16 idea 17): whether it is running
+                // here, and whether this person has linked their Trakt account to it — which its own calls tell admins only.
+                Trakt = new { trakt.Installed, trakt.Linked },
             },
         };
     }
