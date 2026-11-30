@@ -21,7 +21,8 @@ logical step; commit only when asked.
 ## Hard rules
 
 1. **Never install on, or test against, JRDisk without asking.** It is the maintainer's real server
-   (Synology, `192.168.4.126:8096`, Jellyfin 10.10.7) and holds their real library and watch data.
+   (Synology, `192.168.4.126:8096`, Jellyfin 12, so it takes the 12 build; it ran 10.10.7 until it moved, by
+   2026-11-30) and holds their real library and watch data.
 2. **Never `sudo`.** The .NET 10 SDK lives in `~/.dotnet` (builds both targets). Put it on the path:
    `export PATH="$HOME/.dotnet:$PATH"`.
 3. **The JellyMold app repository (`../JellyMold`) is read-only from here.** Integrating the plugin into the

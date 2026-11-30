@@ -887,8 +887,8 @@ GPL reaches the plugin's code, not the programs that send it requests. Three hab
 
 | Build | For | Built against | Tested on |
 |---|---|---|---|
-| **10.10** | JRDisk, and any server SynoCommunity keeps on 10.10 | .NET 8, `Jellyfin.Controller`/`Model` **10.10.7**, `targetAbi` 10.10.7.0 | A Docker copy of 10.10.7 — never JRDisk without asking |
-| **12** | Current Jellyfin | .NET 10, `Jellyfin.Controller`/`Model` **12.1.0**, `targetAbi` 12.1.0.0 | The local test server on the Mac (12.1.0) |
+| **10.10** | Servers still on 10.10 (JRDisk was one, until it moved to 12 by 2026-11-30) | .NET 8, `Jellyfin.Controller`/`Model` **10.10.7**, `targetAbi` 10.10.7.0 | A Docker copy of 10.10.7 |
+| **12** | Current Jellyfin, JRDisk included | .NET 10, `Jellyfin.Controller`/`Model` **12.1.0**, `targetAbi` 12.1.0.0 | The local test server on the Mac (12.1.0) — never JRDisk without asking |
 
 One project file builds both (one target framework each), and the few places the two Jellyfins differ sit
 in the adapter (§2) behind a build switch. Neither build ships Jellyfin's own libraries.
@@ -1119,7 +1119,8 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
 - **Not built from Phase 2:** the recovery of already-deleted items from Jellyfin's own watch data (§8.2). It reads an
   interface only Jellyfin 10.10 has, it can recover provider ids but never titles, and it needs a test against a real
   library with deletions in it. Worth doing once on JRDisk's copy of the data, with the maintainer, rather than as a
-  feature. Trakt and Simkl sign-in wait on an email to each about their terms (decision 6).
+  feature — though JRDisk has since moved to Jellyfin 12 (by 2026-11-30), so only a copy of its 10.10 data from before
+  the move could still be read. Trakt and Simkl sign-in wait on an email to each about their terms (decision 6).
 - **Found in Phase 2:** Jellyfin keeps a book split into chapter files as one item per file in the book's folder, with
   no album; the folder is treated as the book. A preview runs the whole import and rolls it back, so its counts are the
   commit's.

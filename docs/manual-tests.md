@@ -53,7 +53,8 @@ On the local server unless it says otherwise. Most of Phase 3 is for the app to 
 | 3 | In the web client, open an episode JellyMold has learned an intro for (once the app posts them) | A **Skip Intro** button in the web client too |
 | 4 | Read the two switches' descriptions | Plain, and accurate about what each changes |
 
-The resume-point fix needs Jellyfin 10.10, so it is checked on JRDisk only with your say-so, or on the Docker server.
+The resume-point fix needs Jellyfin 10.10, so it is checked on the Docker server. JRDisk has been on Jellyfin 12 since
+before 2026-11-30, where Jellyfin fixed it upstream.
 
 ## Black bars — 2026-11-07
 
@@ -120,8 +121,8 @@ playlist. These need a person and the app.
 | 2 | Scrub forward, then back | Lines catch up within a few seconds each time |
 | 3 | The same through HomeView, or AirPlay to an Apple TV | The same |
 | 4 | A film whose subtitles are a `.srt` file beside it, not inside it | The same |
-| 5 | On JRDisk, once released and with your say-so | The same; this is the server that will never have Jellyfin's own fix |
-| 6 | On a 10.10 server (the Docker one, then JRDisk with your say-so): resume a film halfway through in the CarPlay Simulator | Lines appear on time from the resume, not minutes late or never (design §19 #20) |
+| 5 | On JRDisk, once released and with your say-so | The same (JRDisk is on Jellyfin 12 now, by 2026-11-30) |
+| 6 | On a 10.10 server (the Docker one; JRDisk has moved to 12): resume a film halfway through in the CarPlay Simulator | Lines appear on time from the resume, not minutes late or never (design §19 #20) |
 | 7 | Then jump well ahead, and back to before where you resumed | Lines on time again within a few seconds each time |
 
 Checked by script on 2026-11-19 on the 10.10.7 Docker server (a 10-minute test film with an SRT beside it, transcoded
@@ -220,3 +221,4 @@ session has built against this.
 | 7 | Disable the Trakt plugin (Dashboard → Plugins → Trakt → Disable) and restart; open `/Info` | `Installed: false`. Enable it again afterwards |
 | 8 | With your say-so, the same as 6 on the Docker 10.10.7 server, with Trakt version 26 | The same |
 | 9 | In the app, with *Send ratings to Trakt* on, rate an episode | It appears in your ratings on trakt.tv (the app sends it, through the Trakt plugin) |
+| 10 | On JRDisk (Jellyfin 12, with the Trakt plugin and an account linked to it), once it runs 12.0.10.0: open the app's *Your ratings* settings, or `/JellyMold/v1/Info` in a browser signed in as the linked account | *Keep ratings on JRDisk* can be switched on; `You.Trakt` is `Installed: true, Linked: true` — the first linked account seen |

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A Jellyfin 10.10.7 server in Docker (OrbStack) — what JRDisk runs — for testing the 10.10 build without going
-# near JRDisk. Listens on 127.0.0.1:8097 only. Its config lives in .docker/ (gitignored).
+# A Jellyfin 10.10.7 server in Docker (OrbStack) — what JRDisk ran until it moved to Jellyfin 12 — for testing the
+# 10.10 build without a real server. Listens on 127.0.0.1:8097 only. Its config lives in .docker/ (gitignored).
 #
 #   tools/docker-10.10.sh up      create and start it, with test-media/ as its library folder
 #   tools/docker-10.10.sh load    build the 10.10 plugin, install it, restart the container

@@ -3,8 +3,8 @@
     Shared by every project. The plugin's version lives here and nowhere else; the packaging script reads it.
 
     Two builds come out of one codebase (docs/design.md §13a):
-      net8.0  → Jellyfin 10.10.7  (JRDisk)
-      net10.0 → Jellyfin 12.1.0   (current Jellyfin, and the local test server)
+      net8.0  → Jellyfin 10.10.7  (servers still on 10.10; the Docker test server)
+      net10.0 → Jellyfin 12.1.0   (current Jellyfin: JRDisk since it moved, by 2026-11-30, and the local test server)
     `JELLYFIN_10_10` / `JELLYFIN_12` are defined per target so the few places the two differ can say so.
   -->
   <!--
