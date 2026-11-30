@@ -88,16 +88,33 @@ Whether the plugin is here, and the rules it counts by.
 ```json
 {
   "Name": "JellyMold Companion", "PluginVersion": "12.0.1.0", "ApiVersion": 1,
-  "Features": ["history", "summary", "changes", "clientSessions", "export", "sessions"],   // and "ratings" with a working MDBList key
+  "Features": ["history", "summary", "changes", "clientSessions", "export", "sessions", "reviews"],   // and "ratings" with a working MDBList key
   "Server": { "Version": "12.1.0", "TimeZone": "Europe/London", "UtcOffsetSeconds": 0 },
   "Recording": true,
   "Update": { "Waiting": "12.0.8.0", "RestartAt": "2026-11-20T09:00:00Z" },
   "Rules": { "CompletionPercent": 90, "AudioBookCompletionMinutesLeft": 5, "MusicListenedFraction": 0.5,
              "MusicListenedSeconds": 240, "MinimumVideoSeconds": 60, "MinimumMusicSeconds": 30,
              "MinimumAudioBookSeconds": 60, "RecordedKinds": ["Audio", "AudioBook", "Episode", "Movie", "Video"] },
-  "You": { "UserId": "…", "IsAdmin": false, "Recorded": true, "RecordingSince": "2026-10-30T17:07:48Z" }
+  "You": { "UserId": "…", "IsAdmin": false, "Recorded": true, "RecordingSince": "2026-10-30T17:07:48Z",
+           "Trakt": { "Installed": true, "Linked": true } }
 }
 ```
+
+**`reviews`** (from release 0.10.0) is in `Features` where the plugin keeps each person's ratings and short reviews
+([Reviews](#reviews-design-16-idea-17), below). A plugin that answers `/Info` without it is installed but too old for
+them.
+
+**`You.Trakt`** (from release 0.10.0; absent before it) says whether Jellyfin's Trakt plugin is running on the server,
+and whether the caller has linked their Trakt account to it, which the Trakt plugin's own calls tell only admins. It is
+for sending a rating to Trakt through that plugin, `POST /Trakt/Users/{userId}/Items/{itemId}/Rate?rating=1…10`, which
+answers 200 having done nothing for someone not linked.
+
+- `Installed` — the Trakt plugin is loaded and running, so its calls answer. Disabled is false.
+- `Linked` — the caller has linked their Trakt account to it: the Trakt plugin's own test before it sends a rating (an
+  entry for the person with an access token). False when the Trakt plugin is not installed. **Null when it cannot be
+  told**: signed in with an API key, which has no person, or a version of the Trakt plugin whose settings this plugin
+  does not know how to read (it reads versions 26, for Jellyfin 10.10, to 33, for 12.1). Nothing about the Trakt account
+  itself is given.
 
 **`Server.TimeZone`** (from release 0.9.0; absent before it) is the zone the server's clock runs in, as an IANA name,
 and `UtcOffsetSeconds` its offset from UTC now, summer time included. Jellyfin keeps an account's allowed hours
@@ -217,7 +234,14 @@ Answer: `{ "Results": [{ "ClientSessionId", "Result": "Accepted" | "Duplicate" |
 
 ### `GET /Export?Format=json|csv`
 
-The signed-in person's whole history, as a file. Admins may pass `UserId`, or `All=true` for everyone.
+The signed-in person's whole history, and their reviews, as a file. Admins may pass `UserId`, or `All=true` for
+everyone (with anyone who has reviews here but is not recorded).
+
+- **JSON**: each person has `Reviews` (from release 0.10.0) beside `History` and `Sessions`.
+- **CSV**: one row a viewing, then, after each person's viewings, one row a review (from release 0.10.0): `kind` is
+  `Review`, the item's columns are filled in, and the three columns at the end are `rated_at`, `stars` (out of five,
+  so `3.5`) and `review`, the words. A viewing's row leaves those three empty.
+- Reviews the person deleted are not exported.
 
 ### Imports — past history (design §8)
 
@@ -382,6 +406,52 @@ these sources only where the feature is listed.
 - **When:** a few minutes after a title is added, at once when an app asks for one not fetched yet, and the rest of the
   library nightly; each title again a month later. A hundred titles go in one request, and the plugin uses at most half
   the key's daily allowance. Episodes are not rated (per-episode ratings are a paid MDBList feature).
+
+### Reviews (design §16 idea 17)
+
+Each person's own ratings of films, episodes and series, with a few words if they like: private to them, kept on their
+own server whatever device or app they use next, and in their export. Listed in `/Info`'s `Features` as `reviews`. Not
+the **Ratings** above, which are other sites'.
+
+| | |
+|---|---|
+| `GET /Items/{itemId}/Review` | The caller's review of an item. **404** when there is none. Works for items gone from the library. Admins may pass `UserId` |
+| `PUT /Items/{itemId}/Review` | Rates it, or rates it again: `{ "Rating": 7, "Text": "…", "RatedAt": "2026-11-30T21:04:00Z" }`. Answers the review as the server now holds it |
+| `DELETE /Items/{itemId}/Review?RatedAt=…` | Deletes it. Answers the review as the server now holds it: deleted, or rated again since. **404** when there was never one |
+| `GET /Reviews?Since=<token>&Limit=500` | Every review changed since the token, deletions included, in the style of `/Store/Changes`. Admins may pass `UserId` |
+
+```json
+{ "ItemId": "…", "Rating": 7, "Text": "Still holds up.", "RatedAt": "2026-11-30T21:04:00Z",
+  "UpdatedAt": "2026-11-30T21:04:02Z", "Deleted": false, "Item": ItemRef }
+```
+
+- **`Rating`** is 1 to 10, half stars × 2: 7 is ★★★½, 10 is five stars, 1 is half a star. It is Trakt's scale, so the
+  same number goes to Trakt. **400** for anything else, or for none.
+- **`Text`** is optional: at most **280 characters as a person counts them** (an emoji with a skin tone is one, as
+  Swift's `String.count` has it), trimmed; empty is none. **400** when longer.
+- **`RatedAt`** is when the person rated it, by their device's clock, in UTC; the server's time when it is left out.
+  **The latest rating wins**, by `RatedAt`, not by which device reaches the server first: a rating older than the one
+  held, or than the person's deletion of it, changes nothing, and the answer is the newer one for the app to take. No
+  version to name and no 412, unlike `/Store`: each review has one author. **400** for a time more than ten minutes
+  ahead of the server's clock, or before 1990.
+- **A `PUT` replaces the review whole**: send the words again to keep them. The same review sent twice is no change.
+- **What can be rated**: a film, an episode or a series as a whole, that the caller can see. A season, a song, a book or
+  a home video: **400**, saying why. An item that is not here, or that the caller cannot see: **404**, except one they
+  have already rated or watched, which can still be rated from what was kept of it after it has gone.
+- **`Item`** is what the item was (an `ItemRef` with `Type` `Movie`, `Episode` or `Series`), kept so a review reads
+  well after the item has gone; `InLibrary` is false and `RemovedAt` set then.
+- **Deleting** leaves a marker, its rating and words cleared, so the person's other devices hear of it:
+  `{ "ItemId", "Deleted": true, "RatedAt", "UpdatedAt", "Item" }` (null fields are left out), with `RatedAt` the time of
+  the deletion. `DELETE`'s `RatedAt` is when the person deleted it, now when left out: a rating made after it on
+  another device stands. Deleting twice is harmless. A deleted review answers 404 to `GET`; rating it again brings it
+  back.
+- **The change feed**: no `Since` the first time, for every review (deletions too), in pages. **`More: true`** — call
+  again straight away with `Next`. **`Resync: true`** — the token was from another database (a restore): the answer
+  starts from the beginning. Keep `Next` for next time.
+- **Syncing** a device: send what changed on it (`PUT` or `DELETE`, each with the time the person did it), then read
+  `/Reviews?Since=` and take what it gives.
+- **Only the person writes their reviews**: an API key, which has no person, gets **400** for `PUT` and `DELETE`.
+  Nobody else in the household sees them; an admin can read anyone's with `UserId`, as with the rest of their data.
 
 ### Subtitles that keep time, for CarPlay and HomeView (design §16 idea 14)
 

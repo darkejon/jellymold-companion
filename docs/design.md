@@ -120,7 +120,7 @@ leaves the library.
 | Column | |
 |---|---|
 | `item_id` | Jellyfin item id |
-| `kind` | `Movie`, `Episode`, `Video`, `Audio` (a music track), `AudioBook` |
+| `kind` | `Movie`, `Episode`, `Video`, `Audio` (a music track), `AudioBook` — and `Series`, a series as a whole, kept only for a review of it (§16 idea 17) |
 | `name`, `original_title`, `production_year`, `premiere_date` | |
 | `runtime_ticks` | Running time as last known |
 | `series_id`, `series_name`, `season_id`, `season_name`, `season_number`, `episode_number`, `episode_number_end` | For episodes |
@@ -202,6 +202,14 @@ already holds what the samples added up to. Retention is a setting; *forever* is
 it added. `tombstones` — ids removed from the change feed by an undone import (§9.4). `meta` — the
 database's own identity (`db_id`, regenerated on a restore), the change counter, when it was created and by
 which plugin version.
+
+### `reviews` — a person's ratings (added 2026-11-30, §16 idea 17)
+
+One row a person an item they rated: `rating` (half stars × 2, 1 to 10), `text` (their words, or null), `rated_at`
+(when they rated it, by their device's clock: the latest wins), `updated_at` and `updated_seq` (when the server took
+it, and its change number for `GET /Reviews`), and `deleted`. What the item was is in `media`, written with the review,
+so it outlives the item as history does. A review the person deletes keeps its row as a marker, its rating and words
+cleared (§19, 24).
 
 ---
 
@@ -654,7 +662,8 @@ the repository during Phase 1 — it is what the app integration is built from.
 | `GET /Sessions?ItemId&From&To` · `GET /Sessions/{id}` | Sessions and their events: the diagnostics (§16, idea 7). |
 | `POST /ClientSessions` | **Watching done offline** (§9.3). |
 | `GET /Reports/Years/{year}?Tz` | Year in review. |
-| `GET /Export?Format=json\|csv` | The caller's whole history. Admins may pass `UserId` or `All`. |
+| `GET /Export?Format=json\|csv` | The caller's whole history, and their reviews. Admins may pass `UserId` or `All`. |
+| `GET`, `PUT`, `DELETE /Items/{itemId}/Review` · `GET /Reviews?Since` | A person's own ratings and short reviews (§16 idea 17), and a change feed of them. |
 | `GET /Imports` · `POST /Imports/{source}/Preview` · `POST /Imports/{id}/Commit` · `POST /Imports/{id}/Undo` | §8. |
 | `GET /Admin/Status` · `POST /Admin/Backups` · `POST /Admin/Restore` | Admin: database size and health, back up now, restore. |
 
@@ -839,6 +848,11 @@ the one asked for (`bar_chart`).
   Its security policy lets it load and ask nothing from anywhere but its own server.
 - **Trakt and Simkl tokens**, when they exist, live in the plugin's database, are never returned by any
   endpoint and never exported.
+- **Reviews** (§16 idea 17) are the person's own, like their history: nobody else in the household sees them, and admins
+  can read them. Deleting one clears its words rather than hiding them.
+- **Whether a person is linked to Jellyfin's Trakt plugin** is read from that plugin's settings, in memory, only to
+  answer yes or no to that person (§19, 24). Its tokens are tested for being there, and never kept, copied, logged or
+  returned.
 - **Nothing leaves the server** except what a person deliberately connects (Trakt, Simkl) and what they
   export.
 - Jellyfin's API conventions are followed for errors (401, 403, 404, 400 with a reason) so the app's error
@@ -1025,6 +1039,7 @@ is still to be asked.
 | 14 | *(new, 2026-11-19)* **Subtitles that keep time in CarPlay and HomeView** — for players that fetch every address themselves and draw Apple's subtitles, not Jellyfin's: CarPlay, Apple's HomeView, an Apple TV under AirPlay. Jellyfin's subtitle pieces all open with `X-TIMESTAMP-MAP=MPEGTS:900000`, right for MPEG-TS video and ten seconds out for the fMP4 video Apple's players are sent, so every line shows about ten seconds late. Jellyfin's own fix (PR #17299) is in no release yet, and 10.10 will never get it. The app fixes it with a relay on the phone; the plugin does the same on the server, as a backup and one more reason to install it. | Jellyfin's own master playlist, asked for inside the same request and changed only in its addresses; the plugin's own subtitle playlists, in 6-second pieces with the timing line set by the video's container. Asked for by the app's session, to a contract it built against at the same time. | **S** |
 | 15 | *(new, 2026-11-22)* **The server's clock, for allowed hours** — Jellyfin keeps an account's access schedule (Parental control) in the server's local time and never says which zone that is; the plugin says, in `/Info`'s `Server.TimeZone`, so an app can warn before the hours end and say when they open again. Asked for by the app's session | One field, from `TimeZoneInfo.Local` (a Windows name converted to IANA), with the offset beside it | S |
 | 16 | *(new, 2026-11-27)* **New episodes, for JellyMold's notifications** — Seerr says only that a requested show is complete, never that an episode arrived, so the app's *Each episode* switch needs the server to say. The plugin tells JellyMold's notification relay about new episodes of the shows somebody on this server requested through Seerr and asked to hear about each episode of; the relay sends their phones a notification. Asked for by the app's session, to a contract it built the relay to the same day. | A listener on new episodes, batched per series; three calls to the relay; a setting, on by default. The first thing the plugin sends off the server without an admin entering a key. | **S** |
+| 17 | *(new, 2026-11-30)* **Each person's ratings and short reviews** — half stars out of five and a few words of their own, which JellyMold turns into images to share, kept on the person's own server: private to them, there whatever device or app they use next, and in their export. Stage 2 of the app's three: the device and iCloud first, then Companion, then Trakt through Jellyfin's Trakt plugin. With it, whether the person is linked to that Trakt plugin, which its own calls tell only admins. Asked for by the app's session. | A table, four calls, the latest rating winning by when it was made; the Trakt link read from the Trakt plugin's settings in memory. | S |
 
 **Proposed order for Phase 3:** **1** (sync without iCloud, and the base for 2 and 5) → **10** (small, and it
 fixes a real fault every app on the server has) → **4** → **3** → **2** → **5** → **8**. Idea 10 stays a switch
@@ -1218,7 +1233,86 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
 
 16. **§16 idea 9, "find this media here"** — given provider ids, this server's copy and the person's watch
     state in one request, for the multi-server merge. Small; left out of the list by mistake.
+17. **Ratings from Trakt, into reviews (§16 idea 17).** The app's plan settled on *to Trakt only* on 2026-11-30
+    (`../JellyMold/docs/ratings-and-share-cards.md`, the maintainer's choice); kept here for if it is reopened. Ratings go
+    to Trakt through Jellyfin's Trakt plugin, which has no call that reads them back.
+    - **What it would take**: Companion calling Trakt's `GET /sync/ratings` for each linked person, now and then, with an
+      access token and a client id, and taking each rating into their reviews by the latest-wins rule (Trakt keeps a
+      `rated_at`; it has no words to bring). A Trakt client, a task, and a setting: **S** to **M**.
+    - **Borrowing the Trakt plugin's token and client id** is the only way that needs nothing from the person. Trakt's
+      API Use Policy (developer.trakt.tv/docs/api-use-policy, updated 2026-10-20, read 2026-11-30) never names client
+      ids, but counts "giving other services access to Trakt through your app's credentials" as not permitted, asks
+      that nobody "use another person's credentials", and has each app create its own API app and send its own
+      `trakt-api-key`. Read plainly, that rules it out, for the Trakt plugin's side and ours alike. It would also break
+      the Trakt plugin: Trakt's refresh tokens are single-use, so a refresh by Companion would sign the Trakt plugin
+      out.
+    - **Companion as a Trakt app of its own**, each person linking it with Trakt's device code as they link the Trakt
+      plugin, is within the terms (paid apps may use the API: "You can use the Trakt API in free or paid apps"). But a
+      connected app counts against a free account's *Community Apps* limit — one app, by reports
+      (`../JellyMold/docs/watch-logging-services.md`); Trakt's pages give no number — so for most people the one slot
+      is already the Trakt plugin's, and the second needs Trakt VIP. Trakt's Developer Premium exempts an app from
+      that limit, at a cost to the developer.
+    - **Asking for a read call in the Trakt plugin** (a pull request upstream) is the third way: slow, and not ours to
+      decide.
+18. **Sharing reviews within the household (§16 idea 17).** Not asked for, and not built. Room is left for it: as for the
+    quiz leaderboard (§16 idea 2), an opt-in per person, off until they say so, in a table of its own, and a read of
+    everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
+
+### Decided 2026-11-30
+
+24. **Each person's ratings and short reviews, §16 idea 17**, asked for by the app's session as stage 2 of its three
+    (`../JellyMold/docs/ratings-and-share-cards.md`). `/Info` lists `reviews`; the app's *Keep ratings on {server}*
+    waits for it.
+    - **Called reviews**, not ratings: `/Items/{itemId}/Ratings` is other sites' (idea 13). `GET`, `PUT` and
+      `DELETE /Items/{itemId}/Review`, and `GET /Reviews?Since=` for keeping a device in step.
+    - **Half stars × 2, 1 to 10**: Trakt's own scale, so the app sends Trakt the same number. **Words up to 280
+      characters as a person counts them** (grapheme clusters, as Swift counts), the app's own cap.
+    - **The latest rating wins, by when the person made it** (`RatedAt`, by the device's clock), not by when it reaches
+      the server: a phone that rated offline at 20:00 does not undo the iPad's rating at 20:05 when it lands. No version
+      to name and no 412, unlike `/Store` (idea 1): each review has one author, so there is nothing to merge, and the
+      only clash is one person's two devices, where the later act should stand. A device's clock may be ten minutes
+      ahead at most. A deletion is timed the same way.
+    - **What can be rated**: films, episodes and series as a whole, that the person can see (Jellyfin's own check,
+      `GetItemById(id, userId)`). Not seasons (the app rates none), music, books or home videos. An item gone from the
+      library can still be rated by whoever rated or watched it, from what was kept; anyone else gets the 404 an id
+      that never existed gets, so an id tells nobody what another person watched.
+    - **What the item was** goes in `media`, as for history, so a review shows its title, show and numbers after the
+      item has gone, and the same listener marks it removed. So `media` now holds series as a whole (`kind`
+      `Series`), with keys of their own (`tmdb-series:…`) so a series never shares one with a film that has the same
+      TMDb number.
+    - **Deleting, and §10.2.** §10.2 is about the schema: migrations only add, and 0006 only adds a table. *The plugin
+      never deletes history* is about what the plugin does by itself; viewing history is still never deleted. A review
+      is the person's own words, and deleting one is their act. The row stays as a marker, so their other devices hear
+      of it, but **its rating and words are cleared, not hidden**: someone who deletes what they wrote expects it gone,
+      and an admin's export should not keep it. Nightly backups hold it until they are pruned (seven daily, four
+      weekly).
+    - **Private**: only the person writes their reviews; an admin may read anyone's with `UserId`, as with the rest of
+      their data. In the export, standing reviews only: JSON `Reviews` beside the history, and in the CSV a row a
+      review after each person's viewings (`kind` `Review`, with `rated_at`, `stars` out of five and `review` at the
+      end), so one file still holds everything. An export of everyone includes people with reviews who are not
+      recorded.
+    - **Trakt: `/Info`'s `You.Trakt`**, `{ "Installed", "Linked" }`, whether Jellyfin's Trakt plugin is running and
+      whether the caller has linked their Trakt account to it: the app sends ratings to Trakt through that plugin and
+      cannot ask it who is linked (those calls are admin only). **Read in the same process from the Trakt plugin's
+      settings as it holds them in memory**: Jellyfin's `IPluginManager` gives the running plugin, its
+      `IHasPluginConfiguration.Configuration` the settings, and reflection reads `TraktUsers`, each with
+      `LinkedMbUserId` and `AccessToken`, the names from version 26 (10.10) to 33 (12.1), read from its source on
+      2026-11-30. **Reflection rather than its XML file**: it is what the Trakt plugin itself is using that moment, it
+      needs no file path (which differs by platform), and the names are the same either way, the file being the same
+      object written out. *Linked* is the Trakt plugin's own test before it sends a rating
+      (`UserHelper.GetTraktUser(…, authorized: true)`): an entry for the person with an access token. The token is
+      tested for being there and nothing else: never kept, copied, logged or returned. A Trakt plugin whose settings
+      take another shape answers `Linked: null`, with one warning in the log naming what was missing, never a value.
+      The reading is in the core library (`TraktSettings`, no Jellyfin types), tested against copies of both versions'
+      shapes; only finding the plugin is in the adapter (`TraktLink`). Tried against the real Trakt plugin, version 33,
+      installed from Jellyfin's catalog on the local 12.1 server (with the maintainer's go-ahead): installed and not
+      linked with no entry, and with an entry for the person but no token (added for the test and taken out again);
+      never *don't know*, and nothing in the log. Linked with a real Trakt account is still to be seen.
+    - **Not built**: sending ratings to Trakt (the app calls the Trakt plugin itself), reading them from Trakt (still
+      open, 17), and sharing reviews within the household (still open, 18).
+    - Checked on both test servers with `tools/review-check.py`: on the Docker 10.10.7 server with the admin and the
+      ordinary viewer, on the local 12.1 server as `claude`.
 
 ### Decided 2026-11-28
 
@@ -1305,6 +1399,9 @@ Read from source on 2026-10-30: Jellyfin at tag `v10.10.7`, and each plugin at i
 | The relay's three calls, its 16 KB limit, twenty instances a server, a show found by its TMDB id | `../JellyMold/services/push-relay/src/index.ts` and `docs/seerr-notifications.md`, read 2026-11-27 |
 | A new episode's series id unset when `ItemAdded` is raised during a scan | Seen on the Docker 10.10.7 server, 2026-11-27 |
 | An update waits for a restart; Jellyfin's own restart loads it; Playback Reporting 16 stops that restart on 10.10.7 | Tested 2026-11-19 on the Docker 10.10.7 server, with each plugin in and out; forum reports of the same error |
+| The Trakt plugin's settings (`TraktUsers`, each `LinkedMbUserId` and `AccessToken`); linked meaning an entry with an access token; its rate call open to any signed-in person, its link and status calls admin only; its id; version 26 for 10.10, 33 for 12.1 | `jellyfin-plugin-trakt` v26 and v33: `Configuration/PluginConfiguration.cs`, `Model/TraktUser.cs`, `Helpers/UserHelper.cs`, `Api/TraktController.cs`, `build.yaml`, read 2026-11-30 |
+| Trakt's terms: an app's credentials not to be shared with other services, each app its own client id, paid apps allowed, the Community Apps limit; refresh tokens single-use | developer.trakt.tv: `api-use-policy` (updated 2026-10-20), `create-an-app`, `authentication-oauth`, `rate-limiting`, read 2026-11-30 |
+| An item looked up for a person, with their access checked | `MediaBrowser.Controller/Library/ILibraryManager.cs` (`GetItemById<T>(Guid, Guid)`), 10.10.7 and 12.1 |
 | Template layout; manifest format and MD5 check | `jellyfin-plugin-template` (2024 layout), `MediaBrowser.Model/Updates/*`, `InstallationManager.cs` |
 | Jellyfin's requests naming it `Jellyfin-Server/<version>`; a catalog install following a redirect | Seen on the Docker 10.10.7 server and (the name) the local 12.1 server, 2026-11-28 |
 | Analytics Engine: 100,000 data points a day free, kept for three months | developers.cloudflare.com/analytics/analytics-engine, pricing and limits, read 2026-11-28 |

@@ -193,3 +193,30 @@ account from Wrangler's sign-in): the one download recorded was that check, as 0
 | 2 | The day after the next release, `op run --env-file=.env.op -- tools/downloads.py` | The Docker server's update as a Jellyfin 10.10.7 download; the release check not in the table |
 | 3 | Once the local 12.1 server has updated | A download by Jellyfin 12.1.x, not *something else* |
 | 4 | Open the Worker in the Cloudflare dashboard | No logs kept; requests and errors are counts only |
+
+## Ratings and short reviews — 2026-11-30
+
+Checked with `tools/review-check.py` on both test servers (the Docker 10.10.7 server with the admin and the ordinary
+viewer, the local 12.1 server as `claude`): a film, an episode and a series rated, each answered with what it was; an
+older rating from an "offline" device leaving the newer; a season, a rating of 11, no rating, 281 characters, a time a
+day ahead and an unknown item all refused; 280 emoji with skin tones accepted; the change feed with every review, then
+the deletion as a marker with its rating and words gone; deleting twice harmless; the export's JSON and CSV carrying
+them; the viewer unable to read the admin's reviews, the admin able to read the viewer's; `/Info` listing `reviews` and
+`You.Trakt` as not installed. Both databases moved to schema 6 with a backup first. Then, with your go-ahead, Jellyfin's
+Trakt plugin (version 33, from Jellyfin's catalog) was installed on the local 12.1 server and **left installed**:
+`You.Trakt` said installed and not linked for `claude`, both with no Trakt entry and with an entry for `claude` that has no
+token (added for the test, then the Trakt plugin's settings put back as they were); its rate call answered 401 unsigned,
+as the app's check expects; nothing in the log. Not checked: an account really linked to Trakt, and the app, whose
+session has built against this.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Once the app keeps ratings on the server: rate a film from its page in JellyMold on the local server, with a few words | `/JellyMold/v1/Reviews` in a browser signed in as the same person shows the rating, the words and the film's title |
+| 2 | Put the iPhone in flight mode and rate the film there; then rate it differently on the iPad; then bring the iPhone back online | The iPad's rating, made later, stands on both devices |
+| 3 | Delete a rating on one device | Gone from the other once it syncs; `/JellyMold/v1/Items/{id}/Review` answers 404 |
+| 4 | Settings page → **Export as CSV** for yourself, open it in Numbers | Your ratings after your viewings, as rows of *Review*, with stars out of five and your words; words with a comma or a line break stay in one cell |
+| 5 | Move a film you rated out of its library folder and scan (as Phase 1 #10), then look at your ratings in the app | The rating is still there with its title, marked as no longer in the library. Move the film back afterwards |
+| 6 | The Trakt plugin is installed on the local server (2026-11-30). On its settings page (Dashboard → Plugins → Trakt), choose `jon` and link your Trakt account, then open `/JellyMold/v1/Info` signed in as `jon`, and as `claude` | `You.Trakt.Linked` is `true` for `jon` and still `false` for `claude`; no warning from JellyMold Companion about Trakt in the server's log, and no token anywhere in it |
+| 7 | Disable the Trakt plugin (Dashboard → Plugins → Trakt → Disable) and restart; open `/Info` | `Installed: false`. Enable it again afterwards |
+| 8 | With your say-so, the same as 6 on the Docker 10.10.7 server, with Trakt version 26 | The same |
+| 9 | In the app, with *Send ratings to Trakt* on, rate an episode | It appears in your ratings on trakt.tv (the app sends it, through the Trakt plugin) |

@@ -13,6 +13,8 @@ server — whichever app they use — and lets each person read their own histor
   Seerr and asked JellyMold to tell them about, the show's name and ids, and the episode's season, number, title and
   id, go to JellyMold's notification service. Nothing else in the library leaves the server; a switch on the settings page turns
   it off.
+- **Your own ratings and reviews.** What each person rates in JellyMold — half stars out of five, with a few words if
+  they like — is kept on your server, private to them and in their export, whatever device they use next.
 - **Ratings from other sites**, optional: with your own free MDBList API key, IMDb, Rotten Tomatoes, Metacritic,
   Letterboxd and more for each film and series, so JellyMold can show the one each person prefers. Only the titles'
   ids are sent to MDBList, never who watches what.

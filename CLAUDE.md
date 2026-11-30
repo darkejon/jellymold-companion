@@ -66,6 +66,7 @@ dotnet build -c Release                                # both builds
 tools/load-local.sh                                    # install the 12 build into the local server
 tools/docker-10.10.sh load                             # install the 10.10 build into the Docker server
 JELLYFIN_TOKEN=… tools/live-check.py                   # play a film and an episode, check what was recorded (~2 min)
+JELLYFIN_TOKEN=… [JELLYFIN_VIEWER_TOKEN=…] tools/review-check.py --server …   # rate, re-rate, delete, export (reviews)
 tools/package.sh "What changed"                        # both zips + manifest.json
 JELLYFIN_TOKEN=… tools/catalog-install.py --server …   # install from the published repository, as an admin would
 (cd services/downloads && node --test)                 # the downloads Worker
