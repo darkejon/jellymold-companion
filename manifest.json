@@ -9,10 +9,18 @@
     "imageUrl": "https://raw.githubusercontent.com/darkejon/jellymold-companion/main/images/jellymold-companion.png",
     "versions": [
       {
+        "version": "12.0.10.0",
+        "changelog": "Each person's own ratings and short reviews from JellyMold, kept on the server: private to them, and in their export. /Info says whether each person is linked to Jellyfin's Trakt plugin.",
+        "targetAbi": "12.1.0.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.10.0/jellymold-companion_12.0.10.0.zip",
+        "checksum": "b125666bbff9cab7bc635989bb2ccb9c",
+        "timestamp": "2026-11-30T20:13:36Z"
+      },
+      {
         "version": "12.0.9.0",
         "changelog": "New episodes for JellyMold's notifications: only shows somebody requested through Seerr, only their names, ids and episode numbers and titles (a setting, on). The server's clock for allowed hours, and subtitles on time after a resume on Jellyfin 10.10.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.9.0/jellymold-companion_12.0.9.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.9.0/jellymold-companion_12.0.9.0.zip",
         "checksum": "d38cf16a63e68a47ab6bf97ede3071ff",
         "timestamp": "2026-11-27T21:32:16Z"
       },
@@ -20,7 +28,7 @@
         "version": "12.0.8.0",
         "changelog": "Updates finish themselves: the plugin restarts Jellyfin to finish its own update, at 04:00 when nothing is playing (a setting), except with Playback Reporting installed. The settings page says when a new version is waiting.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.8.0/jellymold-companion_12.0.8.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.8.0/jellymold-companion_12.0.8.0.zip",
         "checksum": "2bc0890a61856db623a52449ca9f640f",
         "timestamp": "2026-11-19T23:51:09Z"
       },
@@ -28,7 +36,7 @@
         "version": "12.0.7.0",
         "changelog": "Subtitles on time in CarPlay, HomeView and AirPlay: Jellyfin's stream with the plugin's own subtitles, timed right and in 6-second pieces, for JellyMold to use where the plugin is installed. Nothing to switch on.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.7.0/jellymold-companion_12.0.7.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.7.0/jellymold-companion_12.0.7.0.zip",
         "checksum": "a2f29d94240cd23eccce124c78f226e4",
         "timestamp": "2026-11-19T22:04:45Z"
       },
@@ -36,7 +44,7 @@
         "version": "12.0.6.0",
         "changelog": "Ratings from other sites: with your own free MDBList API key, IMDb, Rotten Tomatoes, Metacritic, Letterboxd and more for each film and series, so JellyMold can show the one each person prefers.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.6.0/jellymold-companion_12.0.6.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.6.0/jellymold-companion_12.0.6.0.zip",
         "checksum": "bea8c21240a20ac61fef5a5bd2abe770",
         "timestamp": "2026-11-19T21:15:20Z"
       },
@@ -44,7 +52,7 @@
         "version": "12.0.5.0",
         "changelog": "Your stats on the web: each person sees their stats in any browser at /JellyMold/Stats, laid out as JellyMold shows them. JellyMold Stats is in everyone's Jellyfin menu (an admin can take it out) and in the dashboard's menu; admins can choose whose stats to see.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.5.0/jellymold-companion_12.0.5.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.5.0/jellymold-companion_12.0.5.0.zip",
         "checksum": "7c65118291421004c1bc064a9bb7178d",
         "timestamp": "2026-11-16T23:21:57Z"
       },
@@ -52,7 +60,7 @@
         "version": "12.0.4.1",
         "changelog": "The settings page opens with a short note that the plugin is made for JellyMold, the Jellyfin app for iPhone, iPad and Apple TV, with a link to it on the App Store.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.4.1/jellymold-companion_12.0.4.1.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.4.1/jellymold-companion_12.0.4.1.zip",
         "checksum": "64d659aae65053cf1ee96af305a16fb4",
         "timestamp": "2026-11-15T00:20:02Z"
       },
@@ -60,7 +68,7 @@
         "version": "12.0.4.0",
         "changelog": "Measures the black bars in widescreen films, so JellyMold opens them already cropped. Undo on the settings page works, and previews nobody imported are cleared after a day. Preparing subtitles and putting the resume point back are now on by default. Music and audiobook settings are hidden for now. A play resumed as the plugin starts, and undoing an import, keep what was played.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.4.0/jellymold-companion_12.0.4.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.4.0/jellymold-companion_12.0.4.0.zip",
         "checksum": "c72365e1213c29e3d04d1678142f0eb6",
         "timestamp": "2026-11-15T00:03:38Z"
       },
@@ -68,15 +76,23 @@
         "version": "12.0.3.0",
         "changelog": "Phase 3: a store for each person and the household, quiz results and a household leaderboard, learned skip segments for every app, putting the resume point back after an app vanishes (Jellyfin 10.10), subtitles prepared ahead, and the home screen in one request. Includes Phases 1 and 2.",
         "targetAbi": "12.1.0.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.3.0/jellymold-companion_12.0.3.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.3.0/jellymold-companion_12.0.3.0.zip",
         "checksum": "33088bcf91d88a016b22f97f9de2f9b7",
         "timestamp": "2026-10-30T19:59:08Z"
+      },
+      {
+        "version": "10.0.10.0",
+        "changelog": "Each person's own ratings and short reviews from JellyMold, kept on the server: private to them, and in their export. /Info says whether each person is linked to Jellyfin's Trakt plugin.",
+        "targetAbi": "10.10.7.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.10.0/jellymold-companion_10.0.10.0.zip",
+        "checksum": "6169badc14301e0dc1d60bb164881fc9",
+        "timestamp": "2026-11-30T20:13:36Z"
       },
       {
         "version": "10.0.9.0",
         "changelog": "New episodes for JellyMold's notifications: only shows somebody requested through Seerr, only their names, ids and episode numbers and titles (a setting, on). The server's clock for allowed hours, and subtitles on time after a resume on Jellyfin 10.10.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.9.0/jellymold-companion_10.0.9.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.9.0/jellymold-companion_10.0.9.0.zip",
         "checksum": "99aaa70b4dbea6599b9e14c4efe82440",
         "timestamp": "2026-11-27T21:32:16Z"
       },
@@ -84,7 +100,7 @@
         "version": "10.0.8.0",
         "changelog": "Updates finish themselves: the plugin restarts Jellyfin to finish its own update, at 04:00 when nothing is playing (a setting), except with Playback Reporting installed. The settings page says when a new version is waiting.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.8.0/jellymold-companion_10.0.8.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.8.0/jellymold-companion_10.0.8.0.zip",
         "checksum": "d6e6a39aa8052414123f396b795913bb",
         "timestamp": "2026-11-19T23:51:09Z"
       },
@@ -92,7 +108,7 @@
         "version": "10.0.7.0",
         "changelog": "Subtitles on time in CarPlay, HomeView and AirPlay: Jellyfin's stream with the plugin's own subtitles, timed right and in 6-second pieces, for JellyMold to use where the plugin is installed. Nothing to switch on.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.7.0/jellymold-companion_10.0.7.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.7.0/jellymold-companion_10.0.7.0.zip",
         "checksum": "3d6bd2e5d7649f58bd7e2bb362c98243",
         "timestamp": "2026-11-19T22:04:45Z"
       },
@@ -100,7 +116,7 @@
         "version": "10.0.6.0",
         "changelog": "Ratings from other sites: with your own free MDBList API key, IMDb, Rotten Tomatoes, Metacritic, Letterboxd and more for each film and series, so JellyMold can show the one each person prefers.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.6.0/jellymold-companion_10.0.6.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.6.0/jellymold-companion_10.0.6.0.zip",
         "checksum": "445d271e1edb157e3051c3c3b1b08602",
         "timestamp": "2026-11-19T21:15:20Z"
       },
@@ -108,7 +124,7 @@
         "version": "10.0.5.0",
         "changelog": "Your stats on the web: each person sees their stats in any browser at /JellyMold/Stats, laid out as JellyMold shows them. JellyMold Stats is in everyone's Jellyfin menu (an admin can take it out) and in the dashboard's menu; admins can choose whose stats to see.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.5.0/jellymold-companion_10.0.5.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.5.0/jellymold-companion_10.0.5.0.zip",
         "checksum": "1d0b84c99dbf80659ba1036344bbd309",
         "timestamp": "2026-11-16T23:21:57Z"
       },
@@ -116,7 +132,7 @@
         "version": "10.0.4.1",
         "changelog": "The settings page opens with a short note that the plugin is made for JellyMold, the Jellyfin app for iPhone, iPad and Apple TV, with a link to it on the App Store.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.4.1/jellymold-companion_10.0.4.1.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.4.1/jellymold-companion_10.0.4.1.zip",
         "checksum": "ee237224de3fce8831f95bf638f6a9cb",
         "timestamp": "2026-11-15T00:20:02Z"
       },
@@ -124,7 +140,7 @@
         "version": "10.0.4.0",
         "changelog": "Measures the black bars in widescreen films, so JellyMold opens them already cropped. Undo on the settings page works, and previews nobody imported are cleared after a day. Preparing subtitles and putting the resume point back are now on by default. Music and audiobook settings are hidden for now. A play resumed as the plugin starts, and undoing an import, keep what was played.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.4.0/jellymold-companion_10.0.4.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.4.0/jellymold-companion_10.0.4.0.zip",
         "checksum": "2bc6a0ab9d852884db937022fbec7b32",
         "timestamp": "2026-11-15T00:03:38Z"
       },
@@ -132,7 +148,7 @@
         "version": "10.0.3.0",
         "changelog": "Phase 3: a store for each person and the household, quiz results and a household leaderboard, learned skip segments for every app, putting the resume point back after an app vanishes (Jellyfin 10.10), subtitles prepared ahead, and the home screen in one request. Includes Phases 1 and 2.",
         "targetAbi": "10.10.7.0",
-        "sourceUrl": "https://github.com/darkejon/jellymold-companion/releases/download/v0.3.0/jellymold-companion_10.0.3.0.zip",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.3.0/jellymold-companion_10.0.3.0.zip",
         "checksum": "45e118eae76bee626103605d0480c286",
         "timestamp": "2026-10-30T19:59:08Z"
       }
