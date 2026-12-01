@@ -3,7 +3,9 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
-## Unreleased (0.11.0)
+## 0.11.0 — 2026-11-30 (builds 10.0.11.0 and 12.0.11.0)
+
+https://github.com/darkejon/jellymold-companion/releases/tag/v0.11.0
 
 - **Your record from other servers.** Someone who watches on more than one server can keep everything they rate and
   watch on the one JellyMold prefers: JellyMold sends it what they rate and watch elsewhere. It is matched to this
