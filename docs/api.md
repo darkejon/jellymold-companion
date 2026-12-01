@@ -40,7 +40,7 @@ across servers.
 | `AlbumId`, `AlbumName`, `Artists`, `AlbumArtists` | Music and audiobooks |
 | `ProviderIds`, `SeriesProviderIds` | As Jellyfin holds them: `{"Tmdb": "603", "Imdb": "tt0133093"}` |
 | `InLibrary`, `RemovedAt` | Whether it is still in the library; when it left |
-| `Origin` | `Library`, or `Import` for media only an import mentioned — perhaps never on this server |
+| `Origin` | `Library`; `Import` for media only an import mentioned, perhaps never on this server; `OtherServer` (from release 0.11.0) for a title known only from another server, through the person's app ([below](#a-persons-record-from-other-servers-design-7a)) |
 
 ### `HistoryEntry` — a viewing, or a listen
 
@@ -51,7 +51,7 @@ One or more sessions of an item, until it is finished or given up on. Watching s
 | `Id` | |
 | `Item` | `ItemRef` |
 | `Kind` | `Played`, `Marked` (ticked watched without playing), `Imported` |
-| `Source` | `live`, `client` (posted by an app after watching offline), or an import's name |
+| `Source` | `live`, `client` (posted by an app after watching offline), an import's name, or `other-server` (from release 0.11.0: watched on another server, sent by the person's app) |
 | `Status` | `InProgress`, `Completed`, `Abandoned` (left unfinished for 60 days, or started again from the top) |
 | `StartedAt`, `LastActivityAt`, `CompletedAt` | |
 | `CompletedBy` | `Position` (played to the completion point), `Mark` (ticked), `Import` |
@@ -62,6 +62,8 @@ One or more sessions of an item, until it is finished or given up on. Watching s
 | `Estimated` | True for imported history with no real durations |
 | `Ordinal` | 1 the first time this person watched it, 2 the second… |
 | `Sessions` | How many sessions it took |
+| `Server` | For `Source: other-server` only: `{ "Id", "Name", "EntryId" }`, the server it was watched on and the entry's id there |
+| `Undated` | `true` for a tick from another server with no date: its dates read `0001-01-01T00:00:00Z`, and it falls in no year or day. Left out otherwise |
 
 **When something counts as completed** (`GET /Info` reports the numbers in force): films, episodes and other videos
 at the server's resume percentage (90 by default); audiobooks with fewer than the server's audiobook minutes left (5);
@@ -100,6 +102,11 @@ Whether the plugin is here, and the rules it counts by.
            "Trakt": { "Installed": true, "Linked": true } }
 }
 ```
+
+**`reviewsByTitle`** and **`otherServerHistory`** (from release 0.11.0) are in `Features` where the plugin keeps a
+person's ratings of titles from anywhere and their history from other servers
+([below](#a-persons-record-from-other-servers-design-7a)). Without them, an app keeps doing what it did: ratings of this
+server's own items only, and no history from elsewhere.
 
 **`reviews`** (from release 0.10.0) is in `Features` where the plugin keeps each person's ratings and short reviews
 ([Reviews](#reviews-design-16-idea-17), below). A plugin that answers `/Info` without it is installed but too old for
@@ -204,7 +211,10 @@ Everything changed since a token, for keeping a cached copy up to date by deltas
 - First call: no `Since` — returns everything, in pages.
 - **`More: true`** — call again straight away with `Next`.
 - **`Removed`** — entries that no longer count (a tick taken back within a day, an import undone, a record superseded
-  by a better source's account of the same viewing). Drop them.
+  by a better source's account of the same viewing, an entry from another server taken back). Drop them.
+- **Entries from other servers** (from release 0.11.0) come with `Source: "other-server"` and `Server`. They are the
+  person's own record of what they watched elsewhere, sent here by their app; an app that also reads that other server
+  should count each once, by `Server.Id` and `Server.EntryId`.
 - **`Resync: true`** — the token was from another database (it was restored from a backup): this answer starts from
   the beginning, and the cached copy should be replaced rather than updated.
 
@@ -242,8 +252,10 @@ everyone (with anyone who has reviews here but is not recorded).
 
 - **JSON**: each person has `Reviews` (from release 0.10.0) beside `History` and `Sessions`.
 - **CSV**: one row a viewing, then, after each person's viewings, one row a review (from release 0.10.0): `kind` is
-  `Review`, the item's columns are filled in, and the three columns at the end are `rated_at`, `stars` (out of five,
-  so `3.5`) and `review`, the words. A viewing's row leaves those three empty.
+  `Review`, the item's columns are filled in, and the columns `rated_at`, `stars` (out of five, so `3.5`) and `review`,
+  the words, follow `in_library`. A viewing's row leaves those three empty.
+- **Entries from other servers** (from release 0.11.0) are in both: JSON entries carry `Server`, and the CSV's last
+  column, `server`, names the server (empty for this server's own). A tick with no date has empty dates in the CSV.
 - Reviews the person deleted are not exported.
 
 ### Imports — past history (design §8)
@@ -445,6 +457,11 @@ the **Ratings** above, which are other sites'.
   have already rated or watched, which can still be rated from what was kept of it after it has gone.
 - **`Item`** is what the item was (an `ItemRef` with `Type` `Movie`, `Episode` or `Series`), kept so a review reads
   well after the item has gone; `InLibrary` is false and `RemovedAt` set then.
+- **One review a title** (from release 0.11.0): a review is found by the title's provider ids, whichever copy of it, or
+  server, it was rated on. `GET` of this library's copy finds a review the person made of the same title elsewhere
+  (sent with `POST /Reviews`, [below](#a-persons-record-from-other-servers-design-7a)) or of an earlier copy, and the
+  next rating of it moves the review onto this copy: **its `ItemId` changes**, and the feed says so. Match reviews by the
+  item's provider ids, not by `ItemId`. *Release 0.10 kept a review a copy: rating a better rip again made a second.*
 - **Deleting** leaves a marker, its rating and words cleared, so the person's other devices hear of it:
   `{ "ItemId", "Deleted": true, "RatedAt", "UpdatedAt", "Item" }` (null fields are left out), with `RatedAt` the time of
   the deletion. `DELETE`'s `RatedAt` is when the person deleted it, now when left out: a rating made after it on
@@ -457,6 +474,97 @@ the **Ratings** above, which are other sites'.
   `/Reviews?Since=` and take what it gives.
 - **Only the person writes their reviews**: an API key, which has no person, gets **400** for `PUT` and `DELETE`.
   Nobody else in the household sees them; an admin can read anyone's with `UserId`, as with the rest of their data.
+
+### A person's record from other servers (design §7a)
+
+A person's ratings and history are theirs, not one server's. Someone who watches on two servers keeps their record on
+the one their app prefers, which needs this plugin: the app sends it what they rate and watch elsewhere, so it survives
+being signed out of the other server, the item being deleted there, and the same film turning up here later under an
+item id of its own. Listed in `/Info`'s `Features` as `reviewsByTitle` and `otherServerHistory` (from release 0.11.0).
+
+**Titles.** Both calls describe what was rated or watched with an **`ItemRef` as the other server gave it** (or as the
+app kept it): `Type`, `Name`, `ProductionYear`, `RuntimeSeconds`, `SeriesName`, `SeasonNumber`, `EpisodeNumber`,
+`ProviderIds`, `SeriesProviderIds`, and for music `AlbumName` and `Artists`. Its `Id` is the other server's and is never
+taken for one of this server's. The plugin decides which item here it is, in this order:
+
+1. **This library's copy**, where the person can see one with the same provider ids — a film or series by its own, an
+   episode by its own or by its series' and its season and episode numbers.
+2. **The title as already kept here** for this person: a copy since gone from the library, or something an import or an
+   earlier call named. Any one provider id in common is enough.
+3. Otherwise **a new title kept with what the app said** (`Origin: "OtherServer"`, `InLibrary: false`), as an import
+   keeps media this library never had.
+
+A film or series needs a `Name`; one with no provider ids is known by its name and year. An episode needs its series (a
+name or provider ids) and its season and episode numbers, or provider ids of its own.
+
+#### `POST /Reviews`
+
+Ratings of titles from anywhere, at most 200 at a time, each by the rules of `PUT /Items/{itemId}/Review` above: the
+latest `RatedAt` wins, words up to `Reviews.TextCharacters` in one paragraph, a deletion leaves a marker.
+
+```json
+{ "Reviews": [
+    { "Item": { "Type": "Movie", "Name": "Paris, Texas", "ProductionYear": 1984, "ProviderIds": { "Tmdb": "655" } },
+      "Rating": 9, "Text": "…", "RatedAt": "2026-11-30T21:04:00Z" },
+    { "Item": { … }, "Deleted": true, "RatedAt": "2026-11-30T21:05:00Z" } ] }
+```
+
+Answer, in the order sent: `{ "Results": [ { "Result", "Reason", "Review" } ] }`, `Review` being the review as the
+server now holds it (as `GET` gives it, a deletion's marker included; left out when there is none).
+
+| `Result` | |
+|---|---|
+| `Saved` | Kept |
+| `Deleted` | The person's review of the title is deleted |
+| `Unchanged` | The same review was here already; or, for a deletion, there was none to delete |
+| `Older` | A newer rating or deletion of the title is here, and stays: `Review` is it |
+| `Rejected` | Not kept. `Reason`: `badItem` (the title says too little, or a `Type` this server does not know), `notRateable` (a season, a song, a book, a home video), `badRating` (not 1 to 10, or none), `tooLong` (the words), `inTheFuture` (more than ten minutes ahead), `tooOld` (before 1990) |
+
+**400** for none or more than 200, or an API key.
+
+#### `POST /History/OtherServers`
+
+Entries of one other server's history, at most 500 entries and removals at a time.
+
+```json
+{ "Server": { "Id": "<that server's id, 32 hex>", "Name": "Fenwick" },
+  "Entries": [ { "Id": "<the entry's id there>", "Item": ItemRef, "Kind": "Played", "Status": "Completed",
+                 "StartedAt": "…", "LastActivityAt": "…", "CompletedAt": "…", "FurthestSeconds": 7020,
+                 "ActualSeconds": 6900, "WallSeconds": 6900, "CreditedSeconds": 7200, "Estimated": false } ],
+  "Removed": ["<an entry's id there that it no longer counts>"] }
+```
+
+- **An entry is that server's `HistoryEntry`**, or what the app kept of one. `Kind` is `Played`, `Marked` or
+  `Imported`; `Status` `InProgress`, `Completed` or `Abandoned`; `WallSeconds` is the actual seconds when left out.
+  The seconds are taken as sent: completion was judged there.
+- **A date before 1990 is no date** (send Swift's `distantPast`, `0001-01-01T00:00:00Z`, or leave it out). A tick with
+  none is kept as `Undated`: it counts as watched, in no year or day. A missing `StartedAt` is the `LastActivityAt`, and
+  a missing `CompletedAt` of a completed entry too.
+- **Idempotent by `Server.Id` and the entry's `Id`**: sending an entry again updates it, so an entry that was under way
+  there and is finished now is sent again as it stands.
+- **`Removed`** — entries that server no longer counts (its `/Changes` `Removed`): they stop counting here too, and are
+  kept. Sending one again later brings it back.
+- **Never counted twice.** Where this server already has a viewing of the same title by the same person within 12
+  hours of it (24 against Jellyfin's own estimated dates), that one counts and the other server's is kept beside it,
+  not counted: `Duplicate`. A tick with no date is a `Duplicate` where the person has any viewing of that title here.
+- **It counts here.** Entries from other servers are part of the person's history on this server like any other: in
+  `/History`, `/Changes`, `/Summary`, `/Films`, `/Series`, streaks, the stats page and the export, with
+  `Source: "other-server"` and `Server`. Their played time counts towards streaks and each year's hours as a session.
+- **This server's own history is refused** (`Server.Id` is this server's own): **400**. So is an API key, or none, or
+  more than 500.
+- **Only the person sends their own**, and only if this server records them: `notRecorded` otherwise, as for
+  `/ClientSessions`.
+
+Answer: `{ "Results": [ { "Id", "Result", "Reason", "EntryId" } ], "Removed": 2 }` — `EntryId` is this server's id for
+the entry (its `HistoryEntry.Id`), and `Removed` how many of `Removed` were here to take back.
+
+| `Result` | |
+|---|---|
+| `Added` | Kept, and counted |
+| `Updated` | Sent before, and changed since |
+| `Unchanged` | Sent before, just so |
+| `Duplicate` | Kept, not counted: this server already has that viewing |
+| `Rejected` | Not kept. `Reason`: `badId` (none, or over 100 characters), `badKind`, `badStatus`, `badItem` (the title says too little), `notRecorded` (this server does not record this person, or this kind of media), `inTheFuture`, `badTimes` (started after its last activity), `implausibleSeconds` (negative, or more than 30 days) |
 
 ### Subtitles that keep time, for CarPlay and HomeView (design §16 idea 14)
 

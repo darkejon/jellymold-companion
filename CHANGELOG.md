@@ -3,6 +3,18 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased (0.11.0)
+
+- **Your record from other servers.** Someone who watches on more than one server can keep everything they rate and
+  watch on the one JellyMold prefers: JellyMold sends it what they rate and watch elsewhere. It is matched to this
+  library's own copies where it has them, kept with what the other server said where it does not, and counted in their
+  stats here, streaks included; it stays after they are signed out of the other server, and when the same film arrives
+  here later it is recognised. Nothing counts twice. `/Info` lists `reviewsByTitle` and `otherServerHistory`.
+- **One review a title.** A rating is found by what the film or episode is, not by which copy of it: rate a better rip,
+  or the copy here of something rated elsewhere, and it is the same review.
+- The stats page says *Watched on another server* for those, rather than *No longer in your library*, and the CSV export
+  has a last column, `server`.
+
 ## 0.10.1 — 2026-11-30 (builds 10.0.10.1 and 12.0.10.1)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.10.1

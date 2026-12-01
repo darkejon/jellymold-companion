@@ -129,6 +129,7 @@ leaves the library.
 | `library_id`, `library_name` | Which library it was in |
 | `first_seen_at`, `updated_at` | |
 | `removed_at` | *Deleted from the library on…* Null while it is there. |
+| `origin` | Null for this library's own; `import` for media only an import named (§8.1); `elsewhere` for a title known only from another server, through the person's app (§7a). Such an item's id is made from its provider ids, so the same title always gets the same one |
 
 ### `media_keys`
 
@@ -167,7 +168,7 @@ table keeps one name because the rules are the same.
 | `viewing_id` | |
 | `user_id`, `item_id` | Latest item id; `media_keys` carry it across a re-rip |
 | `kind` | `played`, `marked` (ticked watched without playing), `imported` |
-| `source` | `live`, `client`, `jellyfin`, `playback-reporting`, `trakt`, `simkl`, `letterboxd`, `trakt-export`, `csv` |
+| `source` | `live`, `client`, `jellyfin`, `playback-reporting`, `trakt`, `simkl`, `letterboxd`, `trakt-export`, `csv`, `other-server` (§7a) |
 | `import_id` | Which import added it, so the import can be undone |
 | `status` | `in-progress`, `completed`, `abandoned`, `retracted` (a mistaken mark undone at once — §6.4), `undone` (its import was undone) |
 | `started_at`, `last_activity_at`, `completed_at` | |
@@ -203,9 +204,15 @@ it added. `tombstones` — ids removed from the change feed by an undone import 
 database's own identity (`db_id`, regenerated on a restore), the change counter, when it was created and by
 which plugin version.
 
+### `other_servers` (added 2026-11-30, §7a)
+
+Each other server a person's app has sent history from: its id, and its name as last told, so an entry can say where
+it was watched. The entries themselves are `viewings`, `source` `other-server`, their `source_key` the server's id and
+the entry's own id there.
+
 ### `reviews` — a person's ratings (added 2026-11-30, §16 idea 17)
 
-One row a person an item they rated: `rating` (half stars × 2, 1 to 10), `text` (their words, or null), `rated_at`
+One row a person a title they rated (one a person an item, until 0.11.0: §7a): `rating` (half stars × 2, 1 to 10), `text` (their words, or null), `rated_at`
 (when they rated it, by their device's clock: the latest wins), `updated_at` and `updated_seq` (when the server took
 it, and its change number for `GET /Reviews`), and `deleted`. What the item was is in `media`, written with the review,
 so it outlives the item as history does. A review the person deletes keeps its row as a marker, its rating and words
@@ -524,6 +531,44 @@ completed one) instead of starting from nothing.
 
 ---
 
+## 7a. A person's record from other servers
+
+*Added 2026-11-30, asked for by the app's session; the maintainer's rule: "both statistics and reviews should be
+user-specific, not server-specific… it's my data we're logging."*
+
+Someone signed in to two servers watches and rates on both. Their app keeps their record on the server it prefers,
+and sends it what they rate and watch on the others, so the record survives being signed out of another server, the
+item being deleted there, and the same film turning up here later under an item id of its own. What the app does is in
+`../JellyMold`; what the plugin keeps is this.
+
+- **A title is matched, not trusted.** The app describes each one as the other server did (an `ItemRef`), and the plugin
+  decides which item here it is: **this library's copy** where the person can see one with the same provider ids (a
+  film or series by its own, an episode by its own or by its series' and its numbers, through Jellyfin's own query as
+  that person); else **the title as already kept here** for this person (a copy since removed, something an import or an
+  earlier call named; one provider id in common is enough); else **a new title kept from what the app said**
+  (`media.origin` `elsewhere`, with an id made from its provider ids, as an unmatched import's is). A library item the
+  person has never watched or rated is never taken for theirs unless Jellyfin finds it for them, so nobody learns of a
+  library they cannot see. The other server's item id is never taken for one of this server's.
+- **One review a person a title.** A review is found by the title's keys, whichever copy or server it was rated on: `GET`
+  of this library's copy finds a review made of the same title elsewhere, and the next rating moves it onto this copy
+  (its `item_id` changes; the feed tells the person's devices). Before, a better rip rated again made a second review.
+  The app matches reviews by provider ids already.
+- **Other servers' history is the person's history here**: each entry a viewing of its own, `source` `other-server`,
+  of this library's copy where it has one, and counted like any other — in `/History`, `/Changes`, the summary, the
+  stats page, year by year, and the export. Its played time is one session, as an imported Playback Reporting play is,
+  so it counts towards streaks. Sending an entry again updates it (idempotent by the server's id and the entry's own);
+  an entry its server stops counting is taken back here too, and kept.
+- **Never counted twice.** A viewing this server already has of the same title, within 12 hours (24 against
+  Jellyfin's estimated dates), is the one that counts; the other server's is kept beside it, superseded. This server's
+  own record always wins over another's account, so a reinstalled server sent its own old history counts it once.
+- **Ticks with no date** (a Jellyfin played flag with no last-played date, on a server without the plugin) count as
+  watched and fall in no year or day. `started_at` cannot be null (§10.2 forbids changing it), so they are stored at the
+  epoch, which no real viewing has, and the API gives `0001-01-01` with `Undated: true`. One counts only where the person
+  has no viewing of that title here at all.
+- **The seconds are the other server's.** It, or the app, judged completion by its own rules; they are not judged again.
+
+---
+
 ## 8. Importing past history
 
 **Everything before the cutover comes from imports; everything after it from live recording.** The cutover
@@ -664,6 +709,7 @@ the repository during Phase 1 — it is what the app integration is built from.
 | `GET /Reports/Years/{year}?Tz` | Year in review. |
 | `GET /Export?Format=json\|csv` | The caller's whole history, and their reviews. Admins may pass `UserId` or `All`. |
 | `GET`, `PUT`, `DELETE /Items/{itemId}/Review` · `GET /Reviews?Since` | A person's own ratings and short reviews (§16 idea 17), and a change feed of them. |
+| `POST /Reviews` · `POST /History/OtherServers` | Ratings of titles from anywhere, and a person's history from other servers (§7a). |
 | `GET /Imports` · `POST /Imports/{source}/Preview` · `POST /Imports/{id}/Commit` · `POST /Imports/{id}/Undo` | §8. |
 | `GET /Admin/Status` · `POST /Admin/Backups` · `POST /Admin/Restore` | Admin: database size and health, back up now, restore. |
 
@@ -850,6 +896,9 @@ the one asked for (`bar_chart`).
   endpoint and never exported.
 - **Reviews** (§16 idea 17) are the person's own, like their history: nobody else in the household sees them, and admins
   can read them. Deleting one clears its words rather than hiding them.
+- **A person's record from other servers** (§7a) is kept like the rest of their history: theirs, readable by this
+  server's admins. Which server keeps it is the person's choice, in the app; the app should say that its admins can read
+  it. Only the person sends their own, and only where this server records them.
 - **Whether a person is linked to Jellyfin's Trakt plugin** is read from that plugin's settings, in memory, only to
   answer yes or no to that person (§19, 24). Its tokens are tested for being there, and never kept, copied, logged or
   returned.
@@ -1034,12 +1083,13 @@ is still to be asked.
 | 9 | *(new)* **Find this media here** — given provider ids, this server's copy and the person's watch state in one call. | Makes the multi-server merge's look-ups (duplicates, the per-media override) one request per server instead of a search. | **S** |
 | 10 | *(new)* **Undo Jellyfin's guess after an idle stop** — when Jellyfin's idle timer stops a vanished client at its invented position (§6.1), put the resume point back where the viewer really was, and take back a *watched* tick that only the invented position earned. | The plugin already knows both positions. It would be the first thing the plugin **writes into Jellyfin's own watch data** rather than only recording — a product call, so a switch on the settings page: off by default at first, on by default since 2026-11-14. Fixes resume-lands-late for every app on the server, not only JellyMold. | **S** |
 | 11 | *(new, 2026-11-07)* **Black bars measured once per file** — the bars built into the picture of a widescreen film stored in a 16:9 frame (a Blu-ray remux of a 2.39:1 film is 1920 × 1080 with the bars as black pixels), so every app opens it already cropped, the first time too. The app finds them itself, but only about 8 seconds into a play, and its build of ffmpeg has no `cropdetect`. | Jellyfin's own ffmpeg (`IMediaEncoder.EncoderPath`, on both 10.10 and 12) looks at one keyframe at each of 12 points from 5% to 90% of the running time; the smallest bars seen win, and bars under 2% are ignored — the app's own rules. New files a few minutes after they arrive, anything an app asks for at once, the rest at night. Apps may report what they found, for a file not measured yet; the plugin's measurement always wins. | **S** |
-| 12 | *(new, 2026-11-14)* **The stats page on the web** — each person's stats in any browser, at `/JellyMold/Stats` on the server's own address, laid out as the app's stats screen: the *Watched* card, streaks, films, series, recently watched and each year, with every film and series a level deeper. Only this server's history, where the app combines every server. | Built into the plugin (one page, a style sheet and a script, inside the assembly) and drawn from the API it already has, so its figures are the app's. Nothing to install; works behind a reverse proxy or a base URL. Rows open the item in Jellyfin's web client. Found from a link in everyone's Jellyfin menu, the dashboard's own item for admins, its address on the settings page, and a link in the app (the app's session). | **M** |
+| 12 | *(new, 2026-11-14)* **The stats page on the web** — each person's stats in any browser, at `/JellyMold/Stats` on the server's own address, laid out as the app's stats screen: the *Watched* card, streaks, films, series, recently watched and each year, with every film and series a level deeper. Only this server's history, where the app combines every server. | Built into the plugin (one page, a style sheet and a script, inside the assembly) and drawn from the API it already has, so its figures are the app's. Nothing to install; works behind a reverse proxy or a base URL. Rows open the item in Jellyfin's web client. Found from a link in everyone's Jellyfin menu, the dashboard's own item for admins, its address on the settings page, and a link in the app (the app's session). From 0.11.0 it includes what the person's app sends from other servers (§7a). | **M** |
 | 13 | *(new, 2026-11-19)* **Ratings from other sites** — IMDb, Rotten Tomatoes (critics and audience), Metacritic, TMDb, Letterboxd, Trakt, Roger Ebert and MyAnimeList for each film and series, so JellyMold can show the one each viewer prefers, where Jellyfin keeps two at most. Fetched from MDBList, which gathers them in one answer, **with the server owner's own free key**. | A key, a nightly task, a table, one endpoint. Asked for by the app's own session. | **S** |
 | 14 | *(new, 2026-11-19)* **Subtitles that keep time in CarPlay and HomeView** — for players that fetch every address themselves and draw Apple's subtitles, not Jellyfin's: CarPlay, Apple's HomeView, an Apple TV under AirPlay. Jellyfin's subtitle pieces all open with `X-TIMESTAMP-MAP=MPEGTS:900000`, right for MPEG-TS video and ten seconds out for the fMP4 video Apple's players are sent, so every line shows about ten seconds late. Jellyfin's own fix (PR #17299) is in no release yet, and 10.10 will never get it. The app fixes it with a relay on the phone; the plugin does the same on the server, as a backup and one more reason to install it. | Jellyfin's own master playlist, asked for inside the same request and changed only in its addresses; the plugin's own subtitle playlists, in 6-second pieces with the timing line set by the video's container. Asked for by the app's session, to a contract it built against at the same time. | **S** |
 | 15 | *(new, 2026-11-22)* **The server's clock, for allowed hours** — Jellyfin keeps an account's access schedule (Parental control) in the server's local time and never says which zone that is; the plugin says, in `/Info`'s `Server.TimeZone`, so an app can warn before the hours end and say when they open again. Asked for by the app's session | One field, from `TimeZoneInfo.Local` (a Windows name converted to IANA), with the offset beside it | S |
 | 16 | *(new, 2026-11-27)* **New episodes, for JellyMold's notifications** — Seerr says only that a requested show is complete, never that an episode arrived, so the app's *Each episode* switch needs the server to say. The plugin tells JellyMold's notification relay about new episodes of the shows somebody on this server requested through Seerr and asked to hear about each episode of; the relay sends their phones a notification. Asked for by the app's session, to a contract it built the relay to the same day. | A listener on new episodes, batched per series; three calls to the relay; a setting, on by default. The first thing the plugin sends off the server without an admin entering a key. | **S** |
 | 17 | *(new, 2026-11-30)* **Each person's ratings and short reviews** — half stars out of five and a few words of their own, which JellyMold turns into images to share, kept on the person's own server: private to them, there whatever device or app they use next, and in their export. Stage 2 of the app's three: the device and iCloud first, then Companion, then Trakt through Jellyfin's Trakt plugin. With it, whether the person is linked to that Trakt plugin, which its own calls tell only admins. Asked for by the app's session. | A table, four calls, the latest rating winning by when it was made; the Trakt link read from the Trakt plugin's settings in memory. | S |
+| 18 | *(new, 2026-11-30)* **A person's record from other servers** — reviews and history are the person's, not one server's: their app sends what they rate and watch elsewhere to the server it prefers, which keeps it, matched to its own copies, and counts it (§7a). Asked for by the app's session. | Two calls, a table of server names, and matching a title to the library by provider ids. | S |
 
 **Proposed order for Phase 3:** **1** (sync without iCloud, and the base for 2 and 5) → **10** (small, and it
 fixes a real fault every app on the server has) → **4** → **3** → **2** → **5** → **8**. Idea 10 stays a switch
@@ -1261,6 +1311,30 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
 
 
 ### Decided 2026-11-30
+
+25. **A person's record from other servers, §7a**, asked for by the app's session the same day: the maintainer's
+    rule is that statistics and reviews are the person's, not the server's. `/Info` lists `reviewsByTitle` and
+    `otherServerHistory`; without them the app goes on as before. Release 0.11.0, when the maintainer says.
+    - **Two calls.** `POST /Reviews` takes up to 200 ratings of titles described as another server gave them, by the
+      rules of `PUT /Items/{id}/Review`. `POST /History/OtherServers` takes up to 500 entries of one other server's
+      history (its `HistoryEntry` shape, which the app already decodes) and removals. Batches, because a device's first
+      sync sends everything it holds, and per-entry results, as `/ClientSessions` answers.
+    - **Matching** a title to this library by provider ids, through Jellyfin as the person sees the library, looked
+      up before the write so the recorder's thread never waits on the library; else to one kept here; else kept new
+      (`origin` `elsewhere`). Never to a library item the person has no history of and Jellyfin did not find for them.
+    - **One review a title**, found by provider ids whichever copy or server it was made on, moved onto this library's
+      copy when next rated (the question the app's session left open: yes, it attaches). Reads find it straight away.
+    - **Counted in this server's own stats** — summary, stats page, streaks, years, export — as imported history from
+      Trakt or Letterboxd already is, following the maintainer's rule. *A product call made here; the other way is one
+      filter: keep them in `/History`, `/Changes` and the export, and leave them out of the counts.*
+    - **No admin switch**: anyone this server records may send their own, as anyone may import a Trakt or Letterboxd
+      file of history from anywhere. *Also a product call; a switch would be small.*
+    - **This server's own record wins** over another's account of the same viewing (within 12 hours), and a tick with no
+      date counts only where there is no viewing of the title here, so nothing counts twice.
+    - **Undated ticks** at the epoch, given out as `0001-01-01` (Swift's `distantPast`, what the app sends) with
+      `Undated: true`, in no year or day, because `started_at` cannot become nullable (§10.2).
+    - **Schema 7** adds `other_servers` (each server's name as last told); nothing else changes shape.
+    - Checked with `tools/elsewhere-check.py` on both test servers.
 
 24. **Each person's ratings and short reviews, §16 idea 17**, asked for by the app's session as stage 2 of its three
     (`../JellyMold/docs/ratings-and-share-cards.md`). `/Info` lists `reviews`; the app's *Keep ratings on {server}*

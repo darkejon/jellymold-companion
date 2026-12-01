@@ -223,3 +223,27 @@ session has built against this.
 | 9 | In the app, with *Send ratings to Trakt* on, rate an episode | It appears in your ratings on trakt.tv (the app sends it, through the Trakt plugin) |
 | 10 | On JRDisk (Jellyfin 12, with the Trakt plugin and an account linked to it), once it runs 12.0.10.0: open the app's *Your ratings* settings, or `/JellyMold/v1/Info` in a browser signed in as the linked account | *Keep ratings on JRDisk* can be switched on; `You.Trakt` is `Installed: true, Linked: true` — the first linked account seen |
 | 11 | Once 0.10.1 is installed: in the app, write a review of about 600 characters with a blank line in it, and save | It reaches the server whole, as one paragraph (`/JellyMold/v1/Items/{id}/Review` shows it); a 0.10.0 server answers it with a 400 instead, in the app's log |
+
+## A person's record from other servers — 2026-11-30
+
+Checked with `tools/elsewhere-check.py` on both test servers (the Docker 10.10.7 server with the admin and the ordinary
+viewer, the local 12.1 server as `claude`, where no film with provider ids is visible to `claude`, so an episode stood in
+for the library's copy): ratings of a made-up film never here kept as from another server, and of a library item kept
+under its copy and found by `GET`; the same film described with other ids the same review; an older rating losing;
+deleting by title; a season and a rating of 11 refused; viewings of the made-up film, of a library episode (matched by
+its series' ids and numbers) and a tick with no date added, sent again unchanged, a change updating; the change feed
+with `Source: other-server`, the server's name and the entry's id; the made-up film counted in the person's films; this
+server's own id refused; taking them back, and the feed and the films dropping them. Both databases moved to schema 7
+with a backup first; `review-check.py` and, on 10.10, `live-check.py` still pass. The made-up film, *Nowhere Near
+(Companion check)*, stays in both databases as a title from elsewhere, with its viewings taken back and its ratings
+deleted. Not checked: the app, whose session builds against this, and a real second server.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Once the app sends them: sign in to a second server in JellyMold, watch a film there that the local server does not have, then open `/JellyMold/Stats` on the local server | The film is in your films, marked *Watched on another server*, and counts in your totals |
+| 2 | Watch an episode on the second server of a series the local server also has | On the local server it is the local copy's: its page in the stats page links to it, and the series' count of episodes watched includes it |
+| 3 | Sign out of the second server in the app | What you watched and rated there stays on the local server |
+| 4 | Rate on the second server a film the local server lacks; later add that film to the local server's library and scan; open the film in JellyMold on the local server | Your rating is there already. Rate it again: `/JellyMold/v1/Reviews` shows the one review, now under the local copy's id |
+| 5 | Settings page → **Export as CSV** | Rows from the other server have its name in the last column, `server` |
+| 6 | On the second server, tick something watched that you never played; once the app sends it, look at the local server's stats by year | It counts as watched, and in no year |
+

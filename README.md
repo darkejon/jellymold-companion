@@ -15,6 +15,9 @@ server — whichever app they use — and lets each person read their own histor
   it off.
 - **Your own ratings and reviews.** What each person rates in JellyMold — half stars out of five, with a few words if
   they like — is kept on your server, private to them and in their export, whatever device they use next.
+- **Your whole record, wherever you watched.** Someone who also watches on a friend's server can keep what they rate
+  and watch there on this one, sent by JellyMold: matched to this library's copies where it has them, counted in their
+  stats, and still there after they are signed out of the other server.
 - **Ratings from other sites**, optional: with your own free MDBList API key, IMDb, Rotten Tomatoes, Metacritic,
   Letterboxd and more for each film and series, so JellyMold can show the one each person prefers. Only the titles'
   ids are sent to MDBList, never who watches what.
