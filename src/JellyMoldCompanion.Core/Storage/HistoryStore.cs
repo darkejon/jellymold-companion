@@ -127,14 +127,30 @@ public sealed class HistoryStore : IDisposable
         InsertKeys(item);
     }
 
-    private void InsertKeys(MediaSnapshot item)
+    private void InsertKeys(MediaSnapshot item) => AddKeys(item.ItemId, item);
+
+    /// <summary>
+    /// Every key a description of some media answers to, added to an item already here — one kept from elsewhere that
+    /// another server has now described with ids this one lacked (§7a).
+    /// </summary>
+    public void AddKeys(Guid itemId, MediaSnapshot description)
     {
-        foreach (var key in MediaKeys.For(item))
+        foreach (var key in MediaKeys.For(description))
         {
             Execute("INSERT OR IGNORE INTO media_keys (item_id, key) VALUES ($item, $key);",
-                ("$item", Id(item.ItemId)), ("$key", key));
+                ("$item", Id(itemId)), ("$key", key));
         }
     }
+
+    // — Other servers (§7a) —
+
+    /// <summary>Another server's name as last told, so a record from it can say where it was watched.</summary>
+    public void NoteOtherServer(Guid serverId, string? name, DateTimeOffset at) => Execute(
+        """
+        INSERT INTO other_servers (server_id, name, first_seen_at, updated_at) VALUES ($id, $name, $at, $at)
+        ON CONFLICT (server_id) DO UPDATE SET name = COALESCE(excluded.name, other_servers.name), updated_at = excluded.updated_at;
+        """,
+        ("$id", Id(serverId)), ("$name", name), ("$at", Ms(at)));
 
     private static (string, object?)[] MediaParameters(MediaSnapshot item, DateTimeOffset at, string? origin) =>
     [

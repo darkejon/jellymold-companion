@@ -158,7 +158,7 @@ try:
     check("the JSON export carries them", {episode["Id"], series["Id"]} <= exported and film["Id"] not in exported, f"{status}")
     status, csv = call("GET", "/JellyMold/v1/Export", query={"Format": "csv"}, token=admin, raw=True)
     lines = csv.splitlines() if status == 200 else []
-    check("the CSV export carries them", lines and lines[0].endswith(",rated_at,stars,review")
+    check("the CSV export carries them", lines and ",rated_at,stars,review" in lines[0]
           and any(",Review,,Series," in line and ",4.5," in line for line in lines), f"{status}")
 
     if viewer:

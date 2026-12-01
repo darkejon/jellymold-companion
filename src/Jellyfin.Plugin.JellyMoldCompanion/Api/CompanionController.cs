@@ -75,6 +75,8 @@ public sealed class CompanionController : CompanionControllerBase
             {
                 "history", "summary", "changes", "clientSessions", "export", "sessions", "imports",
                 "store", "household", "quiz", "segments", "home", "pictureCrop", "statsPage", "hlsSubtitles", "reviews",
+                // A person's ratings and history from other servers, kept here (§7a): POST /Reviews, POST /History/OtherServers.
+                "reviewsByTitle", "otherServerHistory",
             }.Concat(_ratings.Offering ? ["ratings"] : Array.Empty<string>())
                 // "episodeNotifications" while the plugin tells JellyMold apps about new episodes (§16 idea 16): the app
                 // offers its "Each episode" switch only where it is listed.

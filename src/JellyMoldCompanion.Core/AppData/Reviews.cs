@@ -1,4 +1,5 @@
 using System.Globalization;
+using JellyMoldCompanion.Elsewhere;
 using JellyMoldCompanion.Model;
 using JellyMoldCompanion.Storage;
 
@@ -19,12 +20,38 @@ public sealed record ReviewInput
     public DateTimeOffset? RatedAt { get; init; }
 }
 
+/// <summary>What became of a rating: written, the same as held already, or older than the one held (which stays).</summary>
+public enum ReviewOutcome
+{
+    Saved,
+    Unchanged,
+    Older,
+}
+
+/// <summary>A rating of a title from anywhere, as <c>POST /Reviews</c> takes it (§7a).</summary>
+public sealed record TitleReviewInput
+{
+    public TitleInput? Item { get; init; }
+    public int? Rating { get; init; }
+    public string? Text { get; init; }
+    public DateTimeOffset? RatedAt { get; init; }
+    /// <summary>Deletes the person's review of the title instead, as of <c>RatedAt</c>.</summary>
+    public bool Deleted { get; init; }
+}
+
+/// <summary>
+/// <c>Saved</c>, <c>Deleted</c>, <c>Unchanged</c>, <c>Older</c> (a newer rating or deletion is held, and stays) or
+/// <c>Rejected</c> with a reason; and the item here the review is kept under.
+/// </summary>
+public sealed record TitleReviewOutcome(string Result, string? Reason, Guid? ItemId);
+
 /// <summary>
 /// Each person's ratings of films, episodes and series, with a few words if they like: theirs alone, kept on their
-/// own server whatever device or app they use next. One review a person an item. The last rating made wins, by the time
-/// the person made it rather than the order devices reach the server, so a phone that was offline cannot overwrite a
-/// newer rating from the iPad. A review the person deletes leaves a marker with the rating and words cleared, so their
-/// other devices hear of it.
+/// own server whatever device or app they use next. One review a person a title, whichever copy of it, or server, they
+/// rated it on: found by the title's provider ids, and kept under this library's copy once it has one (§7a). The last
+/// rating made wins, by the time the person made it rather than the order devices reach the server, so a phone that was
+/// offline cannot overwrite a newer rating from the iPad. A review the person deletes leaves a marker with the rating and
+/// words cleared, so their other devices hear of it.
 /// </summary>
 public static class Reviews
 {
@@ -54,7 +81,7 @@ public static class Reviews
     /// <param name="item">What the item is now, from the library; null when it is not in the library (or not one the
     /// person can see), in which case only an item the person has already reviewed or watched can be rated, from what
     /// was kept of it.</param>
-    public static void Put(HistoryStore s, Guid userId, Guid itemId, MediaSnapshot? item, ReviewInput input, DateTimeOffset now)
+    public static ReviewOutcome Put(HistoryStore s, Guid userId, Guid itemId, MediaSnapshot? item, ReviewInput input, DateTimeOffset now)
     {
         if (input.Rating is not { } rating || rating is < 1 or > MaxRating)
         {
@@ -78,16 +105,33 @@ public static class Reviews
             throw new AppDataException("There is no such film, episode or series here.", notFound: true);
         }
 
-        if (Held(s, userId, itemId) is { } held)
+        return Save(s, userId, itemId, rating, text, at, now);
+    }
+
+    /// <summary>
+    /// Writes a checked rating of an item already in <c>media</c>. One review a person a title: a review of the same
+    /// title under another item — one kept from another server, a copy since replaced in the library — is this one, and
+    /// moves to this item (§7a).
+    /// </summary>
+    private static ReviewOutcome Save(HistoryStore s, Guid userId, Guid itemId, int rating, string? text, DateTimeOffset at, DateTimeOffset now)
+    {
+        if (Latest(s, userId, itemId) is { } held)
         {
             if (at < held.At)
             {
-                return;
+                return ReviewOutcome.Older;
             }
 
-            if (!held.Deleted && held.Rating == rating && held.Text == text && at == held.At)
+            if (!held.Deleted && held.Rating == rating && held.Text == text && at == held.At && held.ItemId == itemId)
             {
-                return; // the same review sent again: nothing for other devices to hear
+                return ReviewOutcome.Unchanged; // the same review sent again: nothing for other devices to hear
+            }
+
+            if (held.ItemId != itemId && !Has(s, userId, itemId))
+            {
+                s.Execute(
+                    "UPDATE reviews SET item_id = $to WHERE user_id = $user AND item_id = $from;",
+                    ("$user", userId.ToString("N")), ("$from", held.ItemId.ToString("N")), ("$to", itemId.ToString("N")));
             }
         }
 
@@ -100,6 +144,64 @@ public static class Reviews
             """,
             ("$user", userId.ToString("N")), ("$item", itemId.ToString("N")), ("$rating", rating), ("$text", text),
             ("$at", at.ToUnixTimeMilliseconds()), ("$now", now.ToUnixTimeMilliseconds()), ("$seq", s.CurrentSeq));
+        return ReviewOutcome.Saved;
+    }
+
+    /// <summary>
+    /// Rates a title from anywhere (§7a): this library's copy where the person can see one, else the title as kept
+    /// here, else kept now from what the app says. With <c>Deleted</c>, deletes the person's review of it, if any.
+    /// </summary>
+    public static TitleReviewOutcome PutTitle(HistoryStore s, Guid userId, TitleReviewInput input, Titles.LibraryLookup? library, DateTimeOffset now)
+    {
+        TitleReviewOutcome Reject(string reason) => new("Rejected", reason, null);
+
+        if (Titles.Snapshot(input.Item, Kinds, fallback: null, out _) is not { } title)
+        {
+            return input.Item?.Type is "Season" or "Audio" or "AudioBook" or "Video" or "MusicAlbum" or "BoxSet"
+                ? Reject("notRateable")
+                : Reject("badItem");
+        }
+
+        DateTimeOffset at;
+        try
+        {
+            at = When(input.RatedAt, now);
+        }
+        catch (AppDataException)
+        {
+            return Reject(input.RatedAt > now ? "inTheFuture" : "tooOld");
+        }
+
+        if (input.Deleted)
+        {
+            var keys = MediaKeys.For(title);
+            var found = keys.Count > 0 ? Owned(s, userId, keys) : null;
+            found ??= Has(s, userId, title.ItemId) ? title.ItemId : null;
+            if (found is not { } itemId)
+            {
+                return new TitleReviewOutcome("Unchanged", null, null);
+            }
+
+            return new TitleReviewOutcome(Erase(s, userId, itemId, at, now) ? "Deleted" : "Unchanged", null, itemId);
+        }
+
+        if (input.Rating is not { } rating || rating is < 1 or > MaxRating)
+        {
+            return Reject("badRating");
+        }
+
+        string? text;
+        try
+        {
+            text = Text(input.Text);
+        }
+        catch (AppDataException)
+        {
+            return Reject("tooLong");
+        }
+
+        var resolved = Titles.Resolve(s, userId, title, library, now);
+        return new TitleReviewOutcome(Save(s, userId, resolved, rating, text, at, now).ToString(), null, resolved);
     }
 
     /// <summary>
@@ -110,20 +212,30 @@ public static class Reviews
     public static bool Delete(HistoryStore s, Guid userId, Guid itemId, DateTimeOffset? deletedAt, DateTimeOffset now)
     {
         var at = When(deletedAt, now);
-        if (Held(s, userId, itemId) is not { } held)
+        if (Latest(s, userId, itemId) is null)
         {
             return false;
         }
 
-        if (held.Deleted || at < held.At)
+        Erase(s, userId, itemId, at, now);
+        return true;
+    }
+
+    /// <summary>
+    /// Clears the person's review of the title — under this item, or any other the title is kept under — unless they
+    /// rated it again after <paramref name="at"/>. True when something was cleared.
+    /// </summary>
+    private static bool Erase(HistoryStore s, Guid userId, Guid itemId, DateTimeOffset at, DateTimeOffset now)
+    {
+        if (Latest(s, userId, itemId) is not { } held || held.Deleted || at < held.At)
         {
-            return true;
+            return false;
         }
 
         s.Execute(
-            """
+            $"""
             UPDATE reviews SET rating = NULL, text = NULL, deleted = 1, rated_at = $at, updated_at = $now, updated_seq = $seq
-            WHERE user_id = $user AND item_id = $item;
+            WHERE user_id = $user AND deleted = 0 AND rated_at <= $at AND ({SameTitle});
             """,
             ("$user", userId.ToString("N")), ("$item", itemId.ToString("N")), ("$at", at.ToUnixTimeMilliseconds()),
             ("$now", now.ToUnixTimeMilliseconds()), ("$seq", s.CurrentSeq));
@@ -180,13 +292,18 @@ public static class Reviews
         return paragraph.ToString();
     }
 
-    /// <summary>When it was rated: the device's time, if it is a believable one; the server's when none was given.</summary>
+    /// <summary>
+    /// When it was rated: the device's time, if it is a believable one; the server's when none was given. To the
+    /// millisecond, as it is kept, so the same rating sent again is seen to be the same.
+    /// </summary>
     public static DateTimeOffset When(DateTimeOffset? given, DateTimeOffset now)
     {
-        if (given is not { } at)
+        if (given is not { } exact)
         {
-            return now;
+            return DateTimeOffset.FromUnixTimeMilliseconds(now.ToUnixTimeMilliseconds());
         }
+
+        var at = DateTimeOffset.FromUnixTimeMilliseconds(exact.ToUnixTimeMilliseconds());
 
         if (at > now + ClockSlack)
         {
@@ -201,18 +318,45 @@ public static class Reviews
         return at;
     }
 
-    private sealed record HeldReview(int? Rating, string? Text, DateTimeOffset At, bool Deleted);
+    /// <summary>A review of this item, or of any item sharing a media key with it: the same title (§7, §7a).</summary>
+    private const string SameTitle =
+        "item_id = $item OR item_id IN (SELECT k2.item_id FROM media_keys k1 JOIN media_keys k2 ON k2.key = k1.key WHERE k1.item_id = $item)";
 
-    private static HeldReview? Held(HistoryStore s, Guid userId, Guid itemId)
+    private sealed record HeldReview(Guid ItemId, int? Rating, string? Text, DateTimeOffset At, bool Deleted);
+
+    /// <summary>The person's latest review of the title, deletions included, under whichever item it is kept.</summary>
+    private static HeldReview? Latest(HistoryStore s, Guid userId, Guid itemId)
     {
         using var command = s.Command(
-            "SELECT rating, text, rated_at, deleted FROM reviews WHERE user_id = $user AND item_id = $item;",
+            $"""
+            SELECT item_id, rating, text, rated_at, deleted FROM reviews
+            WHERE user_id = $user AND ({SameTitle})
+            ORDER BY rated_at DESC, item_id = $item DESC LIMIT 1;
+            """,
             ("$user", userId.ToString("N")), ("$item", itemId.ToString("N")));
         using var r = command.ExecuteReader();
         return r.Read()
-            ? new HeldReview(r.IsDBNull(0) ? null : r.GetInt32(0), r.IsDBNull(1) ? null : r.GetString(1),
-                DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(2)), r.GetInt64(3) != 0)
+            ? new HeldReview(Guid.Parse(r.GetString(0)), r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2),
+                DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)), r.GetInt64(4) != 0)
             : null;
+    }
+
+    private static bool Has(HistoryStore s, Guid userId, Guid itemId) => s.Scalar(
+        "SELECT 1 FROM reviews WHERE user_id = $user AND item_id = $item;",
+        ("$user", userId.ToString("N")), ("$item", itemId.ToString("N"))) is not null;
+
+    /// <summary>An item the person has a review of, among those answering to any of these keys.</summary>
+    private static Guid? Owned(HistoryStore s, Guid userId, IReadOnlyList<string> keys)
+    {
+        var names = keys.Select((_, i) => "$k" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+        var parameters = keys.Select((k, i) => (names[i], (object?)k)).Append(("$user", userId.ToString("N"))).ToArray();
+        return s.Scalar(
+            $"""
+            SELECT r.item_id FROM reviews r
+            WHERE r.user_id = $user AND r.item_id IN (SELECT item_id FROM media_keys WHERE key IN ({string.Join(", ", names)}))
+            ORDER BY r.rated_at DESC LIMIT 1;
+            """,
+            parameters) is string id ? Guid.Parse(id) : null;
     }
 
     /// <summary>

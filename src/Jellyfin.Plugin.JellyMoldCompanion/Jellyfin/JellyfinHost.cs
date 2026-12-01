@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Jellyfin.Plugin.JellyMoldCompanion.Configuration;
 using JellyMoldCompanion.Api;
+using JellyMoldCompanion.Elsewhere;
 using JellyMoldCompanion.Import;
 using JellyMoldCompanion.Model;
 using JellyMoldCompanion.Recording;
@@ -93,19 +94,7 @@ public sealed class JellyfinHost : ILibraryFacts
                 return (null, "Seasons are not rated: rate the series, or an episode.");
 
             case Series series:
-                var library = _library.GetCollectionFolders(series).FirstOrDefault();
-                return (new MediaSnapshot
-                {
-                    ItemId = series.Id,
-                    Kind = MediaKind.Series,
-                    Name = series.Name ?? string.Empty,
-                    OriginalTitle = series.OriginalTitle,
-                    ProductionYear = series.ProductionYear,
-                    PremiereDate = series.PremiereDate,
-                    ProviderIds = new Dictionary<string, string>(series.ProviderIds ?? new Dictionary<string, string>()),
-                    LibraryId = library?.Id,
-                    LibraryName = library?.Name,
-                }, null);
+                return (SeriesSnapshot(series), null);
 
             case Movie or Episode when Snapshot(item) is { Kind: MediaKind.Movie or MediaKind.Episode } snapshot:
                 return (snapshot, null);
@@ -113,6 +102,176 @@ public sealed class JellyfinHost : ILibraryFacts
             default:
                 return (null, "Films, episodes and series can be rated, and nothing else.");
         }
+    }
+
+    /// <summary>A series as a whole, as a review keeps it.</summary>
+    private MediaSnapshot SeriesSnapshot(Series series)
+    {
+        var library = _library.GetCollectionFolders(series).FirstOrDefault();
+        return new MediaSnapshot
+        {
+            ItemId = series.Id,
+            Kind = MediaKind.Series,
+            Name = series.Name ?? string.Empty,
+            OriginalTitle = series.OriginalTitle,
+            ProductionYear = series.ProductionYear,
+            PremiereDate = series.PremiereDate,
+            ProviderIds = new Dictionary<string, string>(series.ProviderIds ?? new Dictionary<string, string>()),
+            LibraryId = library?.Id,
+            LibraryName = library?.Name,
+        };
+    }
+
+    // — Titles from elsewhere (§7a) —
+
+    /// <summary>
+    /// This library's copy of titles from elsewhere, as one person sees the library: films and series by their provider
+    /// ids, episodes by their own or by their series' and their numbers. Made once a request, it remembers each series'
+    /// episodes, so a season sent in one go costs a query or two.
+    /// </summary>
+    public Titles.LibraryLookup LibraryFor(Guid userId)
+    {
+        var user = _users.GetUserById(userId);
+        if (user is null)
+        {
+            return _ => null;
+        }
+
+        var series = new Dictionary<string, Series?>();
+        var episodes = new Dictionary<Guid, Dictionary<(int Season, int Episode), BaseItem>>();
+        return title =>
+        {
+            var keys = MediaKeys.For(title);
+            BaseItem? found = null;
+            switch (title.Kind)
+            {
+                case MediaKind.Movie:
+                    found = FindByIds(user, BaseItemKind.Movie, title.ProviderIds, keys);
+                    break;
+
+                case MediaKind.Series:
+                    found = FindByIds(user, BaseItemKind.Series, title.ProviderIds, keys);
+                    break;
+
+                case MediaKind.Episode:
+                    found = FindByIds(user, BaseItemKind.Episode, title.ProviderIds, keys);
+                    if (found is null && title.SeasonNumber is { } season && title.EpisodeNumber is { } number &&
+                        Known(title.SeriesProviderIds) is { Count: > 0 } seriesIds)
+                    {
+                        var seriesKey = string.Join("|", seriesIds.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
+                        if (!series.TryGetValue(seriesKey, out var show))
+                        {
+                            var probe = new MediaSnapshot { ItemId = Guid.Empty, Kind = MediaKind.Series, Name = string.Empty, ProviderIds = seriesIds };
+                            series[seriesKey] = show = FindByIds(user, BaseItemKind.Series, seriesIds, MediaKeys.For(probe)) as Series;
+                        }
+
+                        if (show is not null)
+                        {
+                            if (!episodes.TryGetValue(show.Id, out var numbered))
+                            {
+                                numbered = [];
+                                foreach (var episode in _library.GetItemList(new InternalItemsQuery(user)
+                                         {
+                                             AncestorIds = [show.Id],
+                                             IncludeItemTypes = [BaseItemKind.Episode],
+                                             IsVirtualItem = false,
+                                             Recursive = true,
+                                         }))
+                                {
+                                    if (episode.ParentIndexNumber is { } s && episode.IndexNumber is { } e)
+                                    {
+                                        numbered.TryAdd((s, e), episode);
+                                    }
+                                }
+
+                                episodes[show.Id] = numbered;
+                            }
+
+                            found = numbered.GetValueOrDefault((season, number));
+                        }
+                    }
+
+                    break;
+            }
+
+            return found switch
+            {
+                null => null,
+                Series show => SeriesSnapshot(show),
+                _ => Snapshot(found),
+            };
+        };
+    }
+
+    /// <summary>
+    /// This library's copy of each title, looked up now, for a write to use later on the recorder's thread. A title the
+    /// library cannot be asked about, or that it fails to answer for, is taken to be not here.
+    /// </summary>
+    public Titles.LibraryLookup Prefetch(Guid userId, IEnumerable<MediaSnapshot?> titles)
+    {
+        var live = LibraryFor(userId);
+        var found = new Dictionary<Guid, MediaSnapshot?>();
+        foreach (var title in titles.OfType<MediaSnapshot>())
+        {
+            if (found.ContainsKey(title.ItemId))
+            {
+                continue;
+            }
+
+            try
+            {
+                found[title.ItemId] = live(title);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                found[title.ItemId] = null;
+            }
+        }
+
+        return title => found.GetValueOrDefault(title.ItemId);
+    }
+
+    /// <summary>The one item of a kind with any of these provider ids that really shares a media key with the title.</summary>
+    private BaseItem? FindByIds(JellyfinUser user, BaseItemKind kind, IReadOnlyDictionary<string, string> ids, IReadOnlyList<string> keys)
+    {
+        if (Known(ids) is not { Count: > 0 } known || keys.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var item in _library.GetItemList(new InternalItemsQuery(user)
+                 {
+                     IncludeItemTypes = [kind],
+                     HasAnyProviderId = known,
+                     IsVirtualItem = false,
+                     Recursive = true,
+                     Limit = 5,
+                 }))
+        {
+            var snapshot = item is Series show ? SeriesSnapshot(show) : Snapshot(item);
+            if (snapshot is not null && MediaKeys.For(snapshot).Intersect(keys).Any())
+            {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The provider ids Jellyfin can be asked by, named as Jellyfin names them.</summary>
+    private static Dictionary<string, string>? Known(IReadOnlyDictionary<string, string> ids)
+    {
+        var known = new Dictionary<string, string>();
+        foreach (var provider in new[] { "Tmdb", "Imdb", "Tvdb" })
+        {
+            var match = ids.FirstOrDefault(p => string.Equals(p.Key, provider, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(match.Value))
+            {
+                known[provider] = match.Value.Trim();
+            }
+        }
+
+        return known.Count == 0 ? null : known;
     }
 
     /// <param name="withLibrary">Which library it is in — a walk up its parents, left out when indexing the whole library.</param>

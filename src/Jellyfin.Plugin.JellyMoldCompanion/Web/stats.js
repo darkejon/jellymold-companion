@@ -164,6 +164,16 @@
     return new Date(date.getFullYear(), date.getMonth(), date.getDate());
   }
 
+  /** A date that is one: a tick from another server with no date reads 0001-01-01. */
+  const dated = when => (when && new Date(when).getUTCFullYear() > 1900 ? when : null);
+
+  /** Why something has no page here: gone from the library, watched on another server, or only imported. */
+  function notHere(item) {
+    if (item.RemovedAt) return 'No longer in your library';
+    if (item.Origin === 'OtherServer') return 'Watched on another server';
+    return 'Not in your library';
+  }
+
   /** "yesterday", "3 days ago", "last week", "2 months ago". */
   function relative(when) {
     const date = new Date(when);
@@ -297,9 +307,9 @@
     const runtime = film.RuntimeSeconds;
     const position = film.Finished ? null : film.PositionSeconds;
     let said = null;
-    if (!item.InLibrary) said = 'No longer in your library';
-    else if (film.LastWatched && film.Viewings > 1) said = `Watched ${film.Viewings === 2 ? 'twice' : `${number.format(film.Viewings)} times`}, last ${relative(film.LastWatched)}`;
-    else if (film.LastWatched) said = `Last watched ${relative(film.LastWatched)}`;
+    if (!item.InLibrary) said = notHere(item);
+    else if (dated(film.LastWatched) && film.Viewings > 1) said = `Watched ${film.Viewings === 2 ? 'twice' : `${number.format(film.Viewings)} times`}, last ${relative(film.LastWatched)}`;
+    else if (dated(film.LastWatched)) said = `Last watched ${relative(film.LastWatched)}`;
 
     let length = null;
     if (position != null && runtime) length = `${hoursAndMinutes(position)} of ${hoursAndMinutes(runtime)}`;
@@ -325,8 +335,8 @@
       right);
 
     let said = '';
-    if (!series.InLibrary) said = 'No longer in your library';
-    else if (series.LastWatched) said = `Last watched ${relative(series.LastWatched)}`;
+    if (!series.InLibrary) said = series.Origin === 'OtherServer' ? 'Watched on another server' : 'No longer in your library';
+    else if (dated(series.LastWatched)) said = `Last watched ${relative(series.LastWatched)}`;
 
     return row(series.InLibrary ? itemPage(series.SeriesId) : null, [
       top,
@@ -339,9 +349,10 @@
   function recentRow(entry) {
     const item = entry.Item;
     const episode = item.Type === 'Episode';
-    const sub = episode ? episodeLine(item) : (item.InLibrary ? null : 'No longer in your library');
+    const sub = episode ? episodeLine(item) : (item.InLibrary ? null : notHere(item));
+    const when = dated(entry.LastActivityAt) ? capital(relative(entry.LastActivityAt)) : null;
     return row(item.InLibrary ? itemPage(episode ? item.SeriesId : item.Id) : null, [
-      line(episode ? (item.SeriesName || item.Name) : item.Name, h('span', { class: 'when' }, capital(relative(entry.LastActivityAt))), null),
+      line(episode ? (item.SeriesName || item.Name) : item.Name, when ? h('span', { class: 'when' }, when) : null, null),
       sub ? h('div', { class: 'line sub' }, h('span', null, sub)) : null,
     ]);
   }

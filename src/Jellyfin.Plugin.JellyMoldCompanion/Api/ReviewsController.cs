@@ -2,6 +2,8 @@ using System.ComponentModel.DataAnnotations;
 using System.Net.Mime;
 using JellyMoldCompanion.Api;
 using JellyMoldCompanion.AppData;
+using JellyMoldCompanion.Elsewhere;
+using JellyMoldCompanion.Model;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +25,8 @@ public sealed class ReviewsController : CompanionControllerBase
 {
     private const int MaxPage = 500;
 
+    private const int MaxTitles = 200;
+
     private readonly CompanionService _companion;
 
     public ReviewsController(CompanionService companion) => _companion = companion;
@@ -41,9 +45,68 @@ public sealed class ReviewsController : CompanionControllerBase
             return refusal!;
         }
 
-        return _companion.Queries.Review(user, itemId) is { Deleted: false } review
+        // A copy the plugin has not written down yet (nobody has played or rated it here) is found by its provider ids:
+        // the person may have rated the title on another server (§7a).
+        var keys = _companion.Host.ReviewSubject(itemId, user).Item is { } item ? MediaKeys.For(item) : null;
+        return _companion.Queries.Review(user, itemId, keys) is { Deleted: false } review
             ? review
             : Problem(StatusCodes.Status404NotFound, "No review of this.");
+    }
+
+    /// <summary>A rating of a title from anywhere: an <c>ItemRef</c> as another server gave it, or as the app kept it.</summary>
+    /// <param name="Deleted">Deletes the person's review of the title instead, as of <c>RatedAt</c>.</param>
+    public sealed record TitleReviewRequest(TitleInput? Item, int? Rating, string? Text, DateTime? RatedAt, bool Deleted);
+
+    public sealed record TitleReviewsRequest(List<TitleReviewRequest>? Reviews);
+
+    /// <summary>What became of one rating, in the order sent, and the review as the server now holds it.</summary>
+    public sealed record TitleReviewResult(string Result, string? Reason, Review? Review);
+
+    /// <summary>
+    /// Ratings of titles from anywhere, in one go (§7a): each kept under this library's copy where the person can see
+    /// one, else under the title as kept here from before, else kept now with what the app says — so a person's ratings
+    /// are theirs, not one server's. The same rules as <c>PUT</c>; with <c>Deleted</c>, a deletion. At most 200.
+    /// </summary>
+    [HttpPost("Reviews")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [RequestSizeLimit(4 * 1024 * 1024)]
+    public async Task<ActionResult<object>> PutTitles([FromBody, Required] TitleReviewsRequest request)
+    {
+        if (CallerId is not { } user)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "A review is a person's; an API key has none.");
+        }
+
+        var reviews = request.Reviews ?? [];
+        if (reviews.Count is 0 or > MaxTitles)
+        {
+            return Problem(StatusCodes.Status400BadRequest, $"Send 1 to {MaxTitles} reviews at a time.");
+        }
+
+        // The library is asked here, before the write, so the recorder's thread is never kept waiting on it.
+        var library = _companion.Host.Prefetch(user, reviews.Select(r => Titles.Snapshot(r.Item, Reviews.Kinds, null, out _)));
+        var inputs = reviews.Select(r => new TitleReviewInput
+        {
+            Item = r.Item, Rating = r.Rating, Text = r.Text, RatedAt = Utc(r.RatedAt), Deleted = r.Deleted,
+        }).ToList();
+
+        IReadOnlyList<TitleReviewOutcome> outcomes;
+        try
+        {
+            outcomes = await _companion.Recording.Write(s =>
+                inputs.Select(input => Reviews.PutTitle(s, user, input, library, DateTimeOffset.UtcNow)).ToList()).ConfigureAwait(false);
+        }
+        catch (global::JellyMoldCompanion.Import.ImportException)
+        {
+            return Problem(StatusCodes.Status503ServiceUnavailable,
+                "The plugin's database is not open for writing, so nothing can be saved. Its settings page says why.");
+        }
+
+        return new
+        {
+            Results = outcomes.Select(o => new TitleReviewResult(o.Result, o.Reason,
+                o.ItemId is { } id ? _companion.Queries.Review(user, id) : null)).ToList(),
+        };
     }
 
     /// <summary>

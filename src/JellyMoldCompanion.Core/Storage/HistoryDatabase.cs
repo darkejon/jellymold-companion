@@ -15,7 +15,7 @@ namespace JellyMoldCompanion.Storage;
 public sealed partial class HistoryDatabase
 {
     /// <summary>The newest schema this build understands. One migration script per version.</summary>
-    public const int SchemaVersion = 6;
+    public const int SchemaVersion = 7;
 
     public const string FileName = "history.db";
 

@@ -414,7 +414,7 @@ public sealed partial class HistoryQueries
                 Item = latest.Item,
                 Finished = finished,
                 Viewings = g.Count(v => v.Completed),
-                LastWatched = g.Max(v => v.LastActivity).UtcDateTime,
+                LastWatched = ViewingTime(g.Max(v => v.LastActivity)),
                 RuntimeSeconds = g.Select(v => v.Item.RuntimeSeconds).FirstOrDefault(x => x is > 0),
                 PositionSeconds = finished ? null : g.Where(v => v.InProgress).Select(v => (double?)v.FurthestSeconds).Max(),
                 ActualSeconds = g.Sum(v => v.Actual),
@@ -438,7 +438,8 @@ public sealed partial class HistoryQueries
                 EpisodesInLibrary = inLibrary is { } n ? Math.Max(n, watched) : null,
                 Finished = inLibrary is > 0 && watched >= inLibrary,
                 InLibrary = inLibrary is not null,
-                LastWatched = g.Max(v => v.LastActivity).UtcDateTime,
+                Origin = latest.Item.Origin,
+                LastWatched = ViewingTime(g.Max(v => v.LastActivity)),
                 ActualSeconds = g.Sum(v => v.Actual),
                 CreditedSeconds = g.Sum(v => v.Credited),
             };
@@ -530,6 +531,8 @@ public sealed partial class HistoryQueries
 
     private static List<YearRow> Years(SqliteConnection c, Guid userId, TimeZoneInfo zone, List<SummaryRow> video)
     {
+        // A tick from another server with no date belongs to no year.
+        video = video.Where(v => v.LastActivity.ToUnixTimeMilliseconds() != 0).ToList();
         var viewings = video.Where(v => v.CompletedAt is not null)
             .GroupBy(v => TimeZoneInfo.ConvertTime(v.CompletedAt!.Value, zone).Year)
             .ToDictionary(g => g.Key, g => g.Count());
@@ -595,8 +598,9 @@ public sealed partial class HistoryQueries
     {
         using var c = _database.Open(readOnly: true);
         // One row a viewing, then one a review (kind "Review"), each person's in turn. A review row fills only the
-        // columns about the item, and the last three; a viewing leaves those three empty.
-        output.WriteLine("user,started_at,completed_at,status,kind,source,type,title,series,season,episode,album,artist,year,runtime_seconds,actual_seconds,credited_seconds,tmdb,imdb,tvdb,in_library,rated_at,stars,review");
+        // columns about the item, and rated_at, stars and review; a viewing leaves those three empty. The last column
+        // names the server a viewing from another server was watched on (§7a). A tick with no date has empty dates.
+        output.WriteLine("user,started_at,completed_at,status,kind,source,type,title,series,season,episode,album,artist,year,runtime_seconds,actual_seconds,credited_seconds,tmdb,imdb,tvdb,in_library,rated_at,stars,review,server");
         foreach (var userId in userIds)
         {
             var name = User(userId)?.Name ?? userId.ToString("N");
@@ -606,7 +610,8 @@ public sealed partial class HistoryQueries
                 string Provider(string key) => ids.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value ?? string.Empty;
                 output.WriteLine(string.Join(',', new[]
                 {
-                    name, e.StartedAt.ToString("o", CultureInfo.InvariantCulture), e.CompletedAt?.ToString("o", CultureInfo.InvariantCulture) ?? string.Empty,
+                    name, e.Undated ? string.Empty : e.StartedAt.ToString("o", CultureInfo.InvariantCulture),
+                    e.Undated ? string.Empty : e.CompletedAt?.ToString("o", CultureInfo.InvariantCulture) ?? string.Empty,
                     e.Status, e.Kind, e.Source, e.Item.Type, e.Item.Name, e.Item.SeriesName ?? string.Empty,
                     e.Item.SeasonNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                     e.Item.EpisodeNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
@@ -615,7 +620,7 @@ public sealed partial class HistoryQueries
                     e.Item.RuntimeSeconds?.ToString("0", CultureInfo.InvariantCulture) ?? string.Empty,
                     e.ActualSeconds.ToString("0", CultureInfo.InvariantCulture), e.CreditedSeconds.ToString("0", CultureInfo.InvariantCulture),
                     Provider("Tmdb"), Provider("Imdb"), Provider("Tvdb"), e.Item.InLibrary ? "yes" : "no",
-                    string.Empty, string.Empty, string.Empty,
+                    string.Empty, string.Empty, string.Empty, e.Server is { } server ? server.Name ?? server.Id.ToString("N") : string.Empty,
                 }.Select(Csv)));
             }
 
@@ -632,6 +637,7 @@ public sealed partial class HistoryQueries
                     string.Empty, string.Empty, string.Empty,
                     ProviderOf(item, "Tmdb"), ProviderOf(item, "Imdb"), ProviderOf(item, "Tvdb"), item.InLibrary ? "yes" : "no",
                     review.RatedAt.ToString("o", CultureInfo.InvariantCulture), Stars(review.Rating ?? 0), review.Text ?? string.Empty,
+                    string.Empty,
                 }.Select(Csv)));
             }
         }
@@ -716,10 +722,11 @@ public sealed partial class HistoryQueries
         v.furthest_ticks, v.actual_seconds, v.wall_seconds, v.credited_seconds, v.estimated,
         (SELECT COUNT(*) FROM viewings v2 WHERE v2.user_id = v.user_id AND v2.item_id = v.item_id AND v2.started_at <= v.started_at
             AND v2.status IN ('in-progress', 'completed', 'abandoned') AND v2.superseded_by IS NULL) AS ordinal,
-        (SELECT COUNT(*) FROM sessions s WHERE s.viewing_id = v.viewing_id) AS session_count
+        (SELECT COUNT(*) FROM sessions s WHERE s.viewing_id = v.viewing_id) AS session_count,
+        v.source_key, (SELECT o.name FROM other_servers o WHERE v.source = 'other-server' AND o.server_id = substr(v.source_key, 1, 32)) AS server_name
         """;
 
-    private const int EntryColumnCount = 15;
+    private const int EntryColumnCount = 17;
 
     private static readonly string EntrySelect = $"SELECT {EntryColumns}, {MediaColumns} FROM viewings v JOIN media m ON m.item_id = v.item_id";
 
@@ -743,9 +750,9 @@ public sealed partial class HistoryQueries
                 Kind = Pascal(r.GetString(1)),
                 Source = r.GetString(2),
                 Status = Pascal(r.GetString(3)),
-                StartedAt = Time(r.GetInt64(4)),
-                LastActivityAt = Time(r.GetInt64(5)),
-                CompletedAt = r.IsDBNull(6) ? null : Time(r.GetInt64(6)),
+                StartedAt = ViewingTime(r.GetInt64(4)),
+                LastActivityAt = ViewingTime(r.GetInt64(5)),
+                CompletedAt = r.IsDBNull(6) ? null : ViewingTime(r.GetInt64(6)),
                 CompletedBy = r.IsDBNull(7) ? null : Pascal(r.GetString(7)),
                 FurthestSeconds = Seconds(r.GetInt64(8)),
                 ActualSeconds = r.GetDouble(9),
@@ -754,6 +761,10 @@ public sealed partial class HistoryQueries
                 Estimated = r.GetInt64(12) != 0,
                 Ordinal = r.GetInt32(13),
                 Sessions = r.GetInt32(14),
+                Undated = r.GetInt64(5) == 0,
+                Server = r.GetString(2) == Elsewhere.OtherServerHistory.Source && NullableString(r, 15) is { Length: > 33 } key
+                    ? new OtherServerRef(Guid.Parse(key[..32]), NullableString(r, 16), key[33..])
+                    : null,
                 Item = ReadItem(r, EntryColumnCount),
             });
             if (hasSeq)
@@ -788,7 +799,12 @@ public sealed partial class HistoryQueries
         RemovedAt = r.IsDBNull(o + 18) ? null : Time(r.GetInt64(o + 18)),
         // In the library now: never removed, and not something only an import mentioned.
         InLibrary = r.IsDBNull(o + 18) && r.IsDBNull(o + 19),
-        Origin = r.IsDBNull(o + 19) ? "Library" : "Import",
+        Origin = NullableString(r, o + 19) switch
+        {
+            null => "Library",
+            Elsewhere.Titles.Origin => "OtherServer",
+            _ => "Import",
+        },
     };
 
     private const string SessionSelect = """
@@ -848,6 +864,11 @@ public sealed partial class HistoryQueries
     private static DateTimeOffset FromMs(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms);
 
     private static DateTime Time(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+
+    /// <summary>A viewing's date as the API gives it: a tick from another server with no date reads 0001-01-01 (§7a).</summary>
+    private static DateTime ViewingTime(long ms) => ms == 0 ? DateTime.SpecifyKind(DateTime.MinValue, DateTimeKind.Utc) : Time(ms);
+
+    private static DateTime ViewingTime(DateTimeOffset at) => ViewingTime(at.ToUnixTimeMilliseconds());
 
     private static DateTimeOffset? NullableTime(SqliteDataReader r, int o) => r.IsDBNull(o) ? null : FromMs(r.GetInt64(o));
 

@@ -314,10 +314,10 @@ public class ReviewTests
         using var csv = new StringWriter();
         queries.ExportCsv(csv, [Harness.Jon.Id]);
         var lines = csv.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        Assert.EndsWith(",rated_at,stars,review", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(",rated_at,stars,review,server", lines[0], StringComparison.Ordinal);
         var row = Assert.Single(lines, l => l.Contains(",Review,", StringComparison.Ordinal));
         Assert.Contains(",Movie,The Matrix,", row, StringComparison.Ordinal);
-        Assert.EndsWith(",3.5,\"Words, with a comma\"", row, StringComparison.Ordinal);
+        Assert.EndsWith(",3.5,\"Words, with a comma\",", row, StringComparison.Ordinal);
     }
 
     [Fact]

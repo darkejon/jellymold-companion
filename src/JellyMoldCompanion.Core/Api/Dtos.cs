@@ -26,9 +26,15 @@ public sealed record ItemRef
     public IReadOnlyDictionary<string, string> SeriesProviderIds { get; init; } = new Dictionary<string, string>();
     public bool InLibrary { get; init; }
     public DateTime? RemovedAt { get; init; }
-    /// <summary><c>Library</c>, or <c>Import</c> for media only an import mentioned — perhaps never on this server.</summary>
+    /// <summary>
+    /// <c>Library</c>; <c>Import</c> for media only an import mentioned, perhaps never on this server; <c>OtherServer</c> for
+    /// a title known only from another server, through the person's app (§7a).
+    /// </summary>
     public string Origin { get; init; } = "Library";
 }
+
+/// <summary>Where an entry from another server was watched: that server, and the entry's id there (§7a).</summary>
+public sealed record OtherServerRef(Guid Id, string? Name, string EntryId);
 
 /// <summary>One entry in the history: a viewing, or for music and audiobooks a listen.</summary>
 public sealed record HistoryEntry
@@ -52,6 +58,17 @@ public sealed record HistoryEntry
     /// <summary>1 for the first time this person watched it, 2 for the second…</summary>
     public int Ordinal { get; init; }
     public int Sessions { get; init; }
+
+    /// <summary>
+    /// True for a tick with no date, from another server: its dates read <c>0001-01-01</c>, and it falls in no year or day.
+    /// Left out when false.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Undated { get; init; }
+
+    /// <summary>For <c>Source: other-server</c>: the server it was watched on (§7a). Left out otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public OtherServerRef? Server { get; init; }
 }
 
 public sealed record SessionEntry
@@ -201,6 +218,8 @@ public sealed record SeriesRow
     public int? EpisodesInLibrary { get; init; }
     public bool Finished { get; init; }
     public bool InLibrary { get; init; }
+    /// <summary>As <c>ItemRef.Origin</c>: where its latest episode watched is known from.</summary>
+    public string Origin { get; init; } = "Library";
     public DateTime? LastWatched { get; init; }
     public double ActualSeconds { get; init; }
     public double CreditedSeconds { get; init; }

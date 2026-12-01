@@ -11,12 +11,26 @@ public sealed partial class HistoryQueries
 
     private const int ReviewColumnCount = 6;
 
-    /// <summary>The person's review of an item, a deletion's marker included. Null when they never reviewed it.</summary>
-    public Review? Review(Guid userId, Guid itemId)
+    /// <summary>
+    /// The person's review of a title, a deletion's marker included: of this item, or of the same title under another —
+    /// kept from another server, or an earlier copy (§7a). The latest, where there are two. Null when they never
+    /// reviewed it.
+    /// </summary>
+    /// <param name="keys">The item's media keys, for an item the plugin has not written down yet: one in the library
+    /// nobody has played or rated here. Its keys are read from <c>media_keys</c> otherwise.</param>
+    public Review? Review(Guid userId, Guid itemId, IReadOnlyList<string>? keys = null)
     {
         using var c = _database.Open(readOnly: true);
-        return ReadReviews(c, $"{ReviewSelect} WHERE r.user_id = $u AND r.item_id = $i;", [("$u", Id(userId)), ("$i", Id(itemId))], out _)
-            .FirstOrDefault();
+        var names = (keys ?? []).Select((_, i) => "$k" + i.ToString(CultureInfo.InvariantCulture)).ToList();
+        var given = names.Count == 0 ? string.Empty : $" OR r.item_id IN (SELECT item_id FROM media_keys WHERE key IN ({string.Join(", ", names)}))";
+        var parameters = new List<(string, object?)> { ("$u", Id(userId)), ("$i", Id(itemId)) };
+        parameters.AddRange((keys ?? []).Select((k, i) => (names[i], (object?)k)));
+        return ReadReviews(c, $"""
+            {ReviewSelect}
+            WHERE r.user_id = $u AND (r.item_id = $i
+                OR r.item_id IN (SELECT k2.item_id FROM media_keys k1 JOIN media_keys k2 ON k2.key = k1.key WHERE k1.item_id = $i){given})
+            ORDER BY r.rated_at DESC, r.item_id = $i DESC LIMIT 1;
+            """, parameters.ToArray(), out _).FirstOrDefault();
     }
 
     /// <summary>
