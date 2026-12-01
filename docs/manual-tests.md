@@ -247,3 +247,17 @@ deleted. Not checked: the app, whose session builds against this, and a real sec
 | 5 | Settings page → **Export as CSV** | Rows from the other server have its name in the last column, `server` |
 | 6 | On the second server, tick something watched that you never played; once the app sends it, look at the local server's stats by year | It counts as watched, and in no year |
 
+
+## Settings on Jellyfin 12 — 2026-12-01
+
+On Jellyfin 12 the plugin's *Settings* button opened JellyMold Stats: Jellyfin 12's dashboard opens the first of a
+plugin's pages that is in its menu, and only the stats page was. The settings page is now in the menu too, first.
+Checked on both test servers through `/web/ConfigurationPages`: both pages in the menu, settings first, and Jellyfin 12's
+own rule (read from its web client) choosing the settings page. Not yet seen in a signed-in dashboard. Jellyfin 12's menu
+keys each plugin item by the plugin's id, so this plugin's two items share one: worth watching that both stay.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Jellyfin 12: Dashboard → *Plugins* → JellyMold Companion → *Settings* | The settings page, not the stats page |
+| 2 | Jellyfin 12: the dashboard's side menu | *JellyMold Companion* (a cog) above *JellyMold Stats*; each opens its own page, and both stay after going back and forth |
+| 3 | Jellyfin 10.10: the same two | Settings opens the settings page; both items in the side menu, with folder icons |

@@ -3,6 +3,11 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **Settings open again on Jellyfin 12.** The plugin's *Settings* button opened JellyMold Stats instead. The settings
+  page now has its own item in the dashboard's menu, *JellyMold Companion*, above *JellyMold Stats*.
+
 ## 0.11.0 — 2026-11-30 (builds 10.0.11.0 and 12.0.11.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.11.0

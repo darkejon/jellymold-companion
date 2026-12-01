@@ -32,15 +32,18 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         "A permanent record of everything each person watches and listens to on this server, for JellyMold and any other app.";
 
     /// <summary>
-    /// The settings page, then the stats page inside the dashboard: an item of its own in the dashboard's menu, among
-    /// the plugins' pages, as Playback Reporting has. The settings page stays first, since that is the one Jellyfin
-    /// opens for the plugin's settings.
+    /// The settings page, then the stats page inside the dashboard, each an item of its own in the dashboard's menu,
+    /// among the plugins' pages. The plugin's Settings button opens the first page on Jellyfin 10.10, but on 12 the
+    /// first page that is in the menu: so the settings page is in the menu too, and stays first.
     /// </summary>
     public IEnumerable<PluginPageInfo> GetPages() =>
     [
         new PluginPageInfo
         {
             Name = "JellyMoldCompanion",
+            DisplayName = "JellyMold Companion",
+            EnableInMainMenu = true,
+            MenuIcon = "settings",
             EmbeddedResourcePath = string.Format(CultureInfo.InvariantCulture, "{0}.Configuration.configPage.html", GetType().Namespace),
         },
         new PluginPageInfo

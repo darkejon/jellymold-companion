@@ -848,6 +848,10 @@ theme rather than the computer's, is sized to its content so the dashboard does 
 own pages in the dashboard rather than inside itself. Jellyfin 10.10 gives every plugin's item a folder icon; 12 shows
 the one asked for (`bar_chart`).
 
+The settings page is in that menu too, as **JellyMold Companion** (`settings` icon), above JellyMold Stats (added
+2026-12-01). It has to be: the plugin's *Settings* button opens the first of a plugin's pages on Jellyfin 10.10, but on
+12 the first one that is in the menu, so with only the stats page there, *Settings* opened the stats page on Jellyfin 12.
+
 - **Stats on the web** (added 2026-11-14, §16 idea 12) — the stats page's address, to share with the household, and a
   button that takes the page's link out of everyone's Jellyfin menu, or puts it back.
 
