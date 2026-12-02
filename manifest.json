@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/darkejon/jellymold-companion/main/images/jellymold-companion.png",
     "versions": [
       {
+        "version": "12.0.12.0",
+        "changelog": "New-episode notices say how long each season is, so JellyMold can say a whole season is ready (\"Season 1 is ready to watch, all 10 episodes\"); looked up on TMDB through Jellyfin's own TMDb client, nothing to set up. A double episode counts as both its episodes.",
+        "targetAbi": "12.1.0.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.12.0/jellymold-companion_12.0.12.0.zip",
+        "checksum": "57563aeaff66fa8fa9e7d2048e93fdbe",
+        "timestamp": "2026-12-02T00:31:11Z"
+      },
+      {
         "version": "12.0.11.1",
         "changelog": "The plugin's Settings button opens the settings page again on Jellyfin 12, which now has its own item in the dashboard's menu.",
         "targetAbi": "12.1.0.0",
@@ -103,6 +111,14 @@
         "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.3.0/jellymold-companion_12.0.3.0.zip",
         "checksum": "33088bcf91d88a016b22f97f9de2f9b7",
         "timestamp": "2026-10-30T19:59:08Z"
+      },
+      {
+        "version": "10.0.12.0",
+        "changelog": "New-episode notices say how long each season is, so JellyMold can say a whole season is ready (\"Season 1 is ready to watch, all 10 episodes\"); looked up on TMDB through Jellyfin's own TMDb client, nothing to set up. A double episode counts as both its episodes.",
+        "targetAbi": "10.10.7.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.12.0/jellymold-companion_10.0.12.0.zip",
+        "checksum": "182f2d2c88e68ce096cac939ccffbb17",
+        "timestamp": "2026-12-02T00:31:11Z"
       },
       {
         "version": "10.0.11.1",
