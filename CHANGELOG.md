@@ -3,13 +3,15 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
-## Unreleased
+## 0.12.0 — 2026-12-01 (builds 10.0.12.0 and 12.0.12.0)
+
+https://github.com/darkejon/jellymold-companion/releases/tag/v0.12.0
 
 - **A whole season says so.** A notice of new episodes now says how long each of its seasons is, looked up on TMDB
-  through Jellyfin's own TMDb client, so once JellyMold's relay is updated a phone hears *Season 1 is ready to watch,
-  all 10 episodes* rather than *Episodes 1 to 10 of season 1*, which read as though more might follow; and part of a
-  season says *of 9*. Nothing new to set up: no key, no setting, and TMDB is asked only about shows somebody wants to
-  hear about. Where the length cannot be found, the notice goes without it, as before.
+  through Jellyfin's own TMDb client, so a phone hears *Season 1 is ready to watch, all 10 episodes* rather than
+  *Episodes 1 to 10 of season 1*, which read as though more might follow; and part of a season says *of 9*. Nothing
+  new to set up: no key, no setting, and TMDB is asked only about shows somebody wants to hear about. Where the length
+  cannot be found, the notice goes without it, as before.
 - A double episode (one file holding two) is told about as both its episodes.
 
 ## 0.11.1 — 2026-12-01 (builds 10.0.11.1 and 12.0.11.1)
