@@ -28,6 +28,7 @@ public sealed class EpisodeNotifier : IHostedService, IDisposable
     private readonly ILogger<EpisodeNotifier> _logger;
     private readonly HttpClient _http;
     private readonly IRelayInstanceStore _store;
+    private readonly SeasonLengthLookup _seasonLengths;
     private readonly EpisodeBatches _batches = new();
     private readonly CancellationTokenSource _stopping = new();
     private RelaySession? _session;
@@ -35,11 +36,13 @@ public sealed class EpisodeNotifier : IHostedService, IDisposable
     private DateTimeOffset _quietUntil;
     private Task? _worker;
 
-    public EpisodeNotifier(ILibraryManager library, IServerApplicationHost host, IApplicationPaths paths, ILogger<EpisodeNotifier> logger)
+    public EpisodeNotifier(ILibraryManager library, IServerApplicationHost host, IApplicationPaths paths, IServiceProvider services,
+        ILogger<EpisodeNotifier> logger)
     {
         _library = library;
         _host = host;
         _logger = logger;
+        _seasonLengths = new SeasonLengthLookup(services, logger);
 
         // The plugin's own client, as for ratings: nothing of Jellyfin's handlers between it and the relay.
         _http = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
@@ -145,10 +148,13 @@ public sealed class EpisodeNotifier : IHostedService, IDisposable
             // Read now, not when they arrived: the scan makes an item before its metadata, so an episode's name may
             // still be its file's, and a new series may have no ids yet. Anything deleted meanwhile is left out.
             var series = _library.GetItemById(batch.Series) as Series;
-            var episodes = batch.Episodes.Keys
+            var items = batch.Episodes.Keys
                 .Select(id => _library.GetItemById(id) as Episode)
-                .Where(e => e is { IsVirtualItem: false })
-                .Select(e => new EpisodeFacts(e!.Id, e.ParentIndexNumber, e.IndexNumber, e.Name ?? string.Empty))
+                .OfType<Episode>()
+                .Where(e => !e.IsVirtualItem)
+                .ToList();
+            var episodes = items
+                .Select(e => new EpisodeFacts(e.Id, e.ParentIndexNumber, e.IndexNumber, e.Name ?? string.Empty, e.IndexNumberEnd))
                 .ToList();
             var facts = series is null ? null : Facts(series);
 
@@ -182,10 +188,14 @@ public sealed class EpisodeNotifier : IHostedService, IDisposable
                 return;
             }
 
-            var (sent, failed) = await session.SendAsync(EpisodeNotice.Body(facts!, episodes), stopping).ConfigureAwait(false);
+            // Each season's full length, so a whole season can say so: only now, for a show somebody wants.
+            var seasons = await _seasonLengths.LookUpAsync(series!, facts!, items, episodes, stopping).ConfigureAwait(false);
+            var (sent, failed) = await session.SendAsync(EpisodeNotice.Body(facts!, episodes, seasons), stopping).ConfigureAwait(false);
             _logger.LogInformation(
-                "JellyMold Companion told JellyMold apps about {Count} new {Episodes} of {Series}: {Sent} notifications sent, {Failed} failed",
-                episodes.Count, episodes.Count == 1 ? "episode" : "episodes", facts!.Name, sent, failed);
+                "JellyMold Companion told JellyMold apps about {Count} new {Episodes} of {Series} ({Lengths}): {Sent} notifications sent, {Failed} failed",
+                episodes.Count, episodes.Count == 1 ? "episode" : "episodes", facts!.Name,
+                seasons.Count == 0 ? "no season lengths" : string.Join(", ", seasons.Select(s => $"season {s.Season} has {s.Episodes}")),
+                sent, failed);
             _batches.Done(batch.Series, batch.Episodes.Keys);
         }
         catch (OperationCanceledException) when (stopping.IsCancellationRequested)

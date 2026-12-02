@@ -138,6 +138,21 @@ of, it sends JellyMold's notification relay the show's name and ids, and each ne
 id, batched per series. Absent where the plugin is older or the admin has switched it off. The plugin's side of the relay
 is in the app repository, `docs/seerr-notifications.md`.
 
+From release 0.12.0 each notice also says how long each of its seasons is, so the relay can tell a whole season from
+part of one (design §19, decision 26). Beside `episodes` the body has `seasons`:
+
+```json
+"seasons": [ { "season": 1, "episodes": 10 }, { "season": 2, "episodes": 9 } ]
+```
+
+- `episodes` is the season's **total**, as TMDB lists it, not the number in this notice. Whole numbers, 1 to 1000.
+- One entry for each season in the notice whose length is known; never season 0 (specials). A season whose length is
+  unknown is left out, and with none known there is no `seasons` at all, as from an older plugin.
+- A season is whole when the notice holds every episode number from 1 to its length.
+- **A double episode** (one file holding `S01E01-E02`) is an entry in `episodes` for each number it holds, with the
+  same `name` and `jellyfinId` in each, so a season of nine files and ten episodes can be whole. This is so with or
+  without `seasons`.
+
 **`Update`** (from release 0.8.0; absent before it) is a newer version of the plugin, installed by Jellyfin and
 waiting for Jellyfin to restart (design §13a). Until then the server goes on running `PluginVersion`, and `Features`
 describes that version. Each field is left out when it has no value, so `"Update": {}` means nothing is waiting:

@@ -10,9 +10,10 @@ server — whichever app they use — and lets each person read their own histor
   only ever added to), and a damaged disk (nightly backups). The plugin never deletes history; you can export it.
 - **Private by default.** Each person sees only their own history; admins can see everyone's. The one thing sent off
   the server unasked is for JellyMold's notifications: when an episode arrives of a show somebody requested through
-  Seerr and asked JellyMold to tell them about, the show's name and ids, and the episode's season, number, title and
-  id, go to JellyMold's notification service. Nothing else in the library leaves the server; a switch on the settings page turns
-  it off.
+  Seerr and asked JellyMold to tell them about, the show's name and ids, the episode's season, number, title and id, and
+  how many episodes that season has (looked up on TMDB through Jellyfin's own TMDb client, as Jellyfin looks up the
+  show) go to JellyMold's notification service. Nothing else in the library leaves the server; a switch on the settings
+  page turns it off.
 - **Your own ratings and reviews.** What each person rates in JellyMold — half stars out of five, with a few words if
   they like — is kept on your server, private to them and in their export, whatever device they use next.
 - **Your whole record, wherever you watched.** Someone who also watches on a friend's server can keep what they rate

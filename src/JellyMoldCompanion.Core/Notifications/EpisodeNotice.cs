@@ -7,8 +7,11 @@ namespace JellyMoldCompanion.Notifications;
 /// <summary>A series as the library has it when its batch is sent.</summary>
 public sealed record SeriesFacts(Guid JellyfinId, string Name, string? Tmdb, string? Tvdb);
 
-/// <summary>An episode as the library has it when its batch is sent: read then, not when it arrived.</summary>
-public sealed record EpisodeFacts(Guid JellyfinId, int? Season, int? Episode, string Name);
+/// <summary>
+/// An episode as the library has it when its batch is sent: read then, not when it arrived. <paramref name="EpisodeEnd"/>
+/// is the last episode a double episode's file holds (<c>S01E01-E02</c>), Jellyfin's <c>IndexNumberEnd</c>.
+/// </summary>
+public sealed record EpisodeFacts(Guid JellyfinId, int? Season, int? Episode, string Name, int? EpisodeEnd = null);
 
 /// <summary>The shows somebody on this server wants each new episode of, as the relay lists them.</summary>
 public sealed record WantedShows(IReadOnlySet<string> Tmdb, IReadOnlySet<string> Tvdb)
@@ -36,7 +39,8 @@ public enum BatchVerdict
 
 /// <summary>
 /// What the plugin tells JellyMold's notification relay about new episodes (design §16 idea 16): only for shows
-/// somebody here asked to hear about, and only the show's name and ids and each episode's season, number, title and id.
+/// somebody here asked to hear about, and only the show's name and ids, each episode's season, number, title and id, and
+/// how many episodes each of those seasons has in all.
 /// </summary>
 public static class EpisodeNotice
 {
@@ -81,24 +85,36 @@ public static class EpisodeNotice
     }
 
     /// <summary>
-    /// The request body: <c>EPISODES_ADDED</c>, the series and its episodes in order. A batch bigger than the relay
+    /// The request body: <c>EPISODES_ADDED</c>, the series and its episodes in order, and each season's full length
+    /// where it is known (<see cref="SeasonLengths"/>). A double episode is an entry for each number it holds, the same
+    /// title and id in each, so a season of nine files and ten episodes can read as whole. A batch bigger than the relay
     /// reads (<see cref="MaxEpisodes"/>, or <see cref="MaxBodyBytes"/> for very long titles) keeps its earliest
     /// episodes, and the rest are left out.
     /// </summary>
-    public static string Body(SeriesFacts series, IEnumerable<EpisodeFacts> episodes)
+    public static string Body(SeriesFacts series, IEnumerable<EpisodeFacts> episodes, IEnumerable<SeasonLength>? seasons = null)
     {
         var ordered = episodes
-            .OrderBy(e => e.Season ?? int.MaxValue)
-            .ThenBy(e => e.Episode ?? int.MaxValue)
+            .SelectMany(e => SeasonLengths.Numbers(e.Episode, e.EpisodeEnd).Select(number => (Episode: e, Number: number)))
+            .OrderBy(e => e.Episode.Season ?? int.MaxValue)
+            .ThenBy(e => e.Number ?? int.MaxValue)
             .Take(MaxEpisodes)
-            .Select(e => new EpisodeJson(e.Season, e.Episode, e.Name, Hex(e.JellyfinId)))
+            .Select(e => new EpisodeJson(e.Episode.Season, e.Number, e.Episode.Name, Hex(e.Episode.JellyfinId)))
             .ToList();
         var show = new SeriesJson(series.Name, Id(series.Tmdb), Id(series.Tvdb), Hex(series.JellyfinId));
+
+        // Whole numbers the relay reads, one a season; none at all rather than an empty list.
+        var lengths = (seasons ?? [])
+            .Where(s => s.Season > 0 && s.Episodes is > 0 and <= SeasonLengths.Longest)
+            .DistinctBy(s => s.Season)
+            .OrderBy(s => s.Season)
+            .Select(s => new SeasonJson(s.Season, s.Episodes))
+            .ToList();
 
         var count = ordered.Count;
         while (true)
         {
-            var body = JsonSerializer.Serialize(new BodyJson("EPISODES_ADDED", show, ordered.Take(count).ToList()), Json);
+            var body = JsonSerializer.Serialize(
+                new BodyJson("EPISODES_ADDED", show, ordered.Take(count).ToList(), lengths.Count > 0 ? lengths : null), Json);
             if (Encoding.UTF8.GetByteCount(body) <= MaxBodyBytes || count <= 1)
             {
                 return body;
@@ -112,9 +128,11 @@ public static class EpisodeNotice
     /// <summary>Jellyfin writes its ids as 32 hex digits, without dashes.</summary>
     private static string Hex(Guid id) => id.ToString("N");
 
-    private sealed record BodyJson(string Type, SeriesJson Series, IReadOnlyList<EpisodeJson> Episodes);
+    private sealed record BodyJson(string Type, SeriesJson Series, IReadOnlyList<EpisodeJson> Episodes, IReadOnlyList<SeasonJson>? Seasons);
 
     private sealed record SeriesJson(string Name, string? TmdbId, string? TvdbId, string JellyfinId);
 
     private sealed record EpisodeJson(int? Season, int? Episode, string Name, string JellyfinId);
+
+    private sealed record SeasonJson(int Season, int Episodes);
 }

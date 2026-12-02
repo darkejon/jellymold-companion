@@ -261,3 +261,26 @@ keys each plugin item by the plugin's id, so this plugin's two items share one: 
 | 1 | Jellyfin 12: Dashboard → *Plugins* → JellyMold Companion → *Settings* | The settings page, not the stats page |
 | 2 | Jellyfin 12: the dashboard's side menu | *JellyMold Companion* (a cog) above *JellyMold Stats*; each opens its own page, and both stay after going back and forth |
 | 3 | Jellyfin 10.10: the same two | Settings opens the settings page; both items in the side menu, with folder icons |
+
+## A whole season says so — 2026-12-01
+
+Each notice of new episodes now says how long each of its seasons is (`seasons`, design §19 decision 26), from TMDB
+through Jellyfin's own TMDb client. Checked on both test servers against a stand-in relay on the Mac, with a made-up
+*Yellowjackets (2021)* folder of tiny files that Jellyfin matched to TMDB 117488, and each notice put through the
+relay's own `seasonLengths` and `episodesLine`, copied out of the app repository: on the Docker 10.10.7 server, season 1
+as nine files with the pilot a double episode (`S01E01-E02`) went as ten episodes with `seasons` `[{1, 10}]` — *Season 1
+is ready to watch, all 10 episodes* — and three episodes of season 2 as *Episodes 1 to 3 of 9 in season 2*; on the
+local 12.1 server, in a library added for the test and removed after it, seasons 1 and 2 in one scan went as one
+notice, *Seasons 1 and 2 are ready to watch, all 19 episodes*; on both, two episodes of season 3 as *Episodes 1 to 2 of
+10 in season 3*. No warning about the TMDb client on either. The arguments were also checked against both versions' own
+`MediaBrowser.Providers.dll` and `TMDbLib.dll`. Not checked: a real phone, the live relay (which ignores `seasons` until
+it is deployed), TMDB unreachable or slow (tested in the core library only), a series in another display order, and
+missing-episode placeholders on a real server (none of the test servers has a plugin that makes them).
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Once the relay is deployed: with *Each episode* on for a show in the app, add a whole season of it to the library | One notification: *Season n is ready to watch, all m episodes* |
+| 2 | Add the first few episodes of a season that has more | *Episodes 1 to 3 of 10 in season n*, the length being the season's |
+| 3 | Add one episode | As before: *Season n, episode m*, with its title |
+| 4 | Add a season of a show whose files number it differently from TMDB (more episodes than TMDB lists) | No length: *Episodes 1 to 12 of season n*, never a wrong "all" |
+| 5 | Dashboard → Logs, after a notice | *told JellyMold apps about … (season n has m)*, and no warning about Jellyfin's TMDb client |

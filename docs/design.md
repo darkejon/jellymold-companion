@@ -1314,6 +1314,54 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
 
+### Decided 2026-12-01
+
+26. **Each season's length in the new-episodes notice (§16 idea 16)**, asked for by the app's session the same day.
+    The maintainer was told "Episodes 1 to 10 of season 1 are ready to watch" for the whole first season of
+    Yellowjackets, and read it as possibly the start of a longer season. The library knows only what has arrived, so
+    only the plugin can find out how long a season is; the maintainer chose looking the length up over guessing it from
+    the library. The relay was changed first (`seasonLengths` and `episodesLine` in
+    `../JellyMold/services/push-relay/src/index.ts`): with a length it says "Season 1 is ready to watch, all 10
+    episodes", or "Episodes 1 to 5 of 9 in season 2"; without one, as before.
+    - **What is sent**: `seasons`, `[{ "season": 1, "episodes": 10 }]`, beside `episodes` — the season's total, not the
+      batch's count. Seasons above 0 only (no specials), whole numbers up to 1,000 (all the relay reads). A season whose
+      length is unknown is left out, and with none known there is no `seasons` at all. The relay counts a season whole
+      when the batch holds every number from 1 to its length.
+    - **The length is TMDB's, asked of Jellyfin's own TMDb client.** `TmdbClientManager` comes with Jellyfin on both
+      10.10 and 12 and is registered as a singleton; its `GetSeriesAsync` answers TMDbLib's `TvShow`, whose `Seasons`
+      each have an `EpisodeCount`. So the plugin holds no TMDB key, has no setting for it and ships nothing (rule 5): the
+      server's own key is used, Jellyfin's or the admin's, and a series Jellyfin refreshed in the last hour is answered
+      from Jellyfin's cache without asking TMDB at all.
+    - **Reached by reflection**, as the Trakt plugin's settings are (decision 24): `MediaBrowser.Providers` is not one of
+      the packages a plugin builds against. `GetSeriesAsync` gained a `countryCode` between 10.10 and 12, so arguments
+      are matched by name; TMDbLib 2.2.0 (10.10) and 3.0.0 (12.1) name the season fields the same. A client of another
+      shape gives no lengths and one warning in the log. The reading is in the core library (`TmdbSeries`), tested
+      against copies of both versions' shapes; only finding the client is in the adapter (`SeasonLengthLookup`).
+    - **Asked only for a show somebody wants**, once its batch is about to go and after the relay's list: TMDB hears
+      about no other show, and hears only its TMDB id, as when Jellyfin refreshes it.
+    - **Not for a series shown in another order** (DVD, absolute, a TMDB episode group: Jellyfin's `DisplayOrder`):
+      TMDB's seasons are its aired order, so their lengths would not be the library's seasons'.
+    - **A doubtful length is left out**: one shorter than an episode number the library or the batch already holds in
+      that season, where TMDB numbers the season differently from the files (a split season, say). A wrong "all 10
+      episodes" is worse than none.
+    - **Missing-episode placeholders second.** Jellyfin makes none itself; a plugin such as TVDb's does. Where a season
+      has any, its highest number, file or placeholder, is its length; a season with none says nothing (it may be
+      complete, or nothing listed it).
+    - **MDBList not used**: its documentation shows no per-season counts, a lookup would spend the owner's allowance,
+      and only servers with a key could have one, where Jellyfin's TMDb client is on every server.
+    - **Bounded**: TMDB is given ten seconds. A lookup that fails or takes longer leaves the lengths out, and the batch
+      goes without them.
+    - **A double episode** (one file holding `S01E01-E02`, Jellyfin's `IndexNumberEnd`) is an entry for each number it
+      holds, the same title and id in each, so nine files and ten episodes read as whole. This changes the wording
+      without lengths too, for the better: a count counts episodes, not files, and a batch of one double episode reads
+      "Episodes 1 to 2 of season 1" rather than its title. At most ten numbers a file.
+    - **The relay is the maintainer's to deploy**, in either order: the live relay ignores `seasons` until then, and an
+      older plugin sends none.
+    - The README and the setting's description say the length is sent, and where it is looked up.
+    - Checked on both test servers against a stand-in relay, each notice put through the relay's own wording (the
+      manual tests, 2026-12-01), and against both versions' own `MediaBrowser.Providers.dll` and `TMDbLib.dll`.
+    - Release 0.12.0, 2026-12-01, the maintainer to try it against the live relay.
+
 ### Decided 2026-11-30
 
 25. **A person's record from other servers, §7a**, asked for by the app's session the same day: the maintainer's
@@ -1424,9 +1472,9 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
       without an admin entering anything**, the first feature that does; the settings page and the README say what.
     - **What leaves the server**: only for a show somebody here requested through Seerr and asked to hear about each
       episode of (the relay's list, asked for at most every five minutes), the show's name, its TMDB and TVDB ids and
-      Jellyfin id, and each new episode's season, number, title and Jellyfin id. Nothing about the rest of the library,
-      and nothing about who watches what. **The relay is not contacted until an episode arrives**: a server where none
-      do never contacts it.
+      Jellyfin id, and each new episode's season, number, title and Jellyfin id (and, from 2026-12-01, each of those
+      seasons' length: decision 26). Nothing about the rest of the library, and nothing about who watches what. **The
+      relay is not contacted until an episode arrives**: a server where none do never contacts it.
     - **Batched per series**: sent once no new episode of the series has arrived for 90 seconds, or ten minutes after
       its first, so a season added in one scan is one notification. Each episode is **read again from the library when
       its batch goes**, not when it arrived: the scan makes it before its metadata. An episode deleted meanwhile is left
@@ -1483,6 +1531,9 @@ Read from source on 2026-10-30: Jellyfin at tag `v10.10.7`, and each plugin at i
 | Playback Reporting schema, local-time dates, 20 s rule, 3-month trim, admin-only API | `jellyfin-plugin-playbackreporting` v16: `Data/ActivityRepository.cs`, `EventMonitorEntryPoint.cs`, `TaskCleanDb.cs` |
 | The relay's three calls, its 16 KB limit, twenty instances a server, a show found by its TMDB id | `../JellyMold/services/push-relay/src/index.ts` and `docs/seerr-notifications.md`, read 2026-11-27 |
 | A new episode's series id unset when `ItemAdded` is raised during a scan | Seen on the Docker 10.10.7 server, 2026-11-27 |
+| Jellyfin's TMDb client: a singleton; `GetSeriesAsync(int, string?, string?, [string? countryCode,] CancellationToken)`, cached an hour by id and language; the server's TMDB key or Jellyfin's own (10.10.7 and 12.1) | `MediaBrowser.Providers/Plugins/Tmdb/TmdbClientManager.cs`, `Emby.Server.Implementations/ApplicationHost.cs`, read 2026-12-01 |
+| A TV show's seasons, each `SeasonNumber` and `EpisodeCount` (TMDbLib 2.2.0 for 10.10.7, 3.0.0 for 12.1) | `TMDbLib/Objects/TvShows/TvShow.cs`, `TMDbLib/Objects/Search/SearchTvSeason.cs`, read 2026-12-01 |
+| Jellyfin makes no missing-episode placeholders itself, only removes them; `Season.GetEpisodes()` includes them | `MediaBrowser.Providers/TV/SeriesMetadataService.cs`, `MediaBrowser.Controller/Entities/TV/Season.cs`, 10.10.7 and 12.1, read 2026-12-01 |
 | An update waits for a restart; Jellyfin's own restart loads it; Playback Reporting 16 stops that restart on 10.10.7 | Tested 2026-11-19 on the Docker 10.10.7 server, with each plugin in and out; forum reports of the same error |
 | The Trakt plugin's settings (`TraktUsers`, each `LinkedMbUserId` and `AccessToken`); linked meaning an entry with an access token; its rate call open to any signed-in person, its link and status calls admin only; its id; version 26 for 10.10, 33 for 12.1 | `jellyfin-plugin-trakt` v26 and v33: `Configuration/PluginConfiguration.cs`, `Model/TraktUser.cs`, `Helpers/UserHelper.cs`, `Api/TraktController.cs`, `build.yaml`, read 2026-11-30 |
 | Trakt's terms: an app's credentials not to be shared with other services, each app its own client id, paid apps allowed, the Community Apps limit; refresh tokens single-use | developer.trakt.tv: `api-use-policy` (updated 2026-10-20), `create-an-app`, `authentication-oauth`, `rate-limiting`, read 2026-11-30 |
