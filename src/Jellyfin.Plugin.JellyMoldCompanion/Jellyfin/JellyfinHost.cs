@@ -78,9 +78,9 @@ public sealed class JellyfinHost : ILibraryFacts
     public MediaSnapshot? SnapshotById(Guid itemId) => Snapshot(_library.GetItemById(itemId));
 
     /// <summary>
-    /// Something a person may rate (§16 idea 17): a film, an episode or a series as a whole, that they can see. Null
-    /// with no refusal when there is no such item in the library for them — gone, or hidden from them — so only what was
-    /// kept of something they already watched or rated can be. A refusal, in words, for anything else, a season included.
+    /// Something a person may rate (§16 idea 17): a film, an episode, a season or a series as a whole, that they can see.
+    /// Null with no refusal when there is no such item in the library for them — gone, or hidden from them — so only what
+    /// was kept of something they already watched or rated can be. A refusal, in words, for anything else.
     /// </summary>
     public (MediaSnapshot? Item, string? Refusal) ReviewSubject(Guid itemId, Guid userId)
     {
@@ -90,8 +90,8 @@ public sealed class JellyfinHost : ILibraryFacts
             case null:
                 return (null, null);
 
-            case Season:
-                return (null, "Seasons are not rated: rate the series, or an episode.");
+            case Season season:
+                return (SeasonSnapshot(season), null);
 
             case Series series:
                 return (SeriesSnapshot(series), null);
@@ -100,8 +100,33 @@ public sealed class JellyfinHost : ILibraryFacts
                 return (snapshot, null);
 
             default:
-                return (null, "Films, episodes and series can be rated, and nothing else.");
+                return (null, "Films, episodes, seasons and series can be rated, and nothing else.");
         }
+    }
+
+    /// <summary>
+    /// A season, as a review keeps it: its name and number, its series and the series' provider ids, and its own ids
+    /// (a TVDB season id), which are never the series'.
+    /// </summary>
+    private MediaSnapshot SeasonSnapshot(Season season)
+    {
+        var library = _library.GetCollectionFolders(season).FirstOrDefault();
+        var series = season.Series;
+        return new MediaSnapshot
+        {
+            ItemId = season.Id,
+            Kind = MediaKind.Season,
+            Name = season.Name ?? string.Empty,
+            ProductionYear = season.ProductionYear,
+            PremiereDate = season.PremiereDate,
+            SeriesId = season.SeriesId == Guid.Empty ? null : season.SeriesId,
+            SeriesName = season.SeriesName ?? series?.Name,
+            SeasonNumber = season.IndexNumber,
+            ProviderIds = new Dictionary<string, string>(season.ProviderIds ?? new Dictionary<string, string>()),
+            SeriesProviderIds = new Dictionary<string, string>(series?.ProviderIds ?? new Dictionary<string, string>()),
+            LibraryId = library?.Id,
+            LibraryName = library?.Name,
+        };
     }
 
     /// <summary>A series as a whole, as a review keeps it.</summary>
@@ -139,6 +164,25 @@ public sealed class JellyfinHost : ILibraryFacts
 
         var series = new Dictionary<string, Series?>();
         var episodes = new Dictionary<Guid, Dictionary<(int Season, int Episode), BaseItem>>();
+
+        // The series a title's series provider ids name, as the person sees the library; asked once a request.
+        Series? SeriesOf(IReadOnlyDictionary<string, string> seriesProviderIds)
+        {
+            if (Known(seriesProviderIds) is not { Count: > 0 } seriesIds)
+            {
+                return null;
+            }
+
+            var seriesKey = string.Join("|", seriesIds.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
+            if (!series.TryGetValue(seriesKey, out var show))
+            {
+                var probe = new MediaSnapshot { ItemId = Guid.Empty, Kind = MediaKind.Series, Name = string.Empty, ProviderIds = seriesIds };
+                series[seriesKey] = show = FindByIds(user, BaseItemKind.Series, seriesIds, MediaKeys.For(probe)) as Series;
+            }
+
+            return show;
+        }
+
         return title =>
         {
             var keys = MediaKeys.For(title);
@@ -153,18 +197,30 @@ public sealed class JellyfinHost : ILibraryFacts
                     found = FindByIds(user, BaseItemKind.Series, title.ProviderIds, keys);
                     break;
 
+                case MediaKind.Season:
+                    // By its own ids where it has them, else by its series' ids and its number: never by name.
+                    found = FindByIds(user, BaseItemKind.Season, title.ProviderIds, keys);
+                    if (found is null && title.SeasonNumber is { } seasonNumber && SeriesOf(title.SeriesProviderIds) is { } ofShow)
+                    {
+                        found = _library.GetItemList(new InternalItemsQuery(user)
+                            {
+                                AncestorIds = [ofShow.Id],
+                                IncludeItemTypes = [BaseItemKind.Season],
+                                Recursive = true,
+                            })
+                            .OfType<Season>()
+                            .Where(s => s.IndexNumber == seasonNumber)
+                            .OrderBy(s => s.IsVirtualItem)
+                            .FirstOrDefault();
+                    }
+
+                    break;
+
                 case MediaKind.Episode:
                     found = FindByIds(user, BaseItemKind.Episode, title.ProviderIds, keys);
                     if (found is null && title.SeasonNumber is { } season && title.EpisodeNumber is { } number &&
-                        Known(title.SeriesProviderIds) is { Count: > 0 } seriesIds)
+                        SeriesOf(title.SeriesProviderIds) is { } show)
                     {
-                        var seriesKey = string.Join("|", seriesIds.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value));
-                        if (!series.TryGetValue(seriesKey, out var show))
-                        {
-                            var probe = new MediaSnapshot { ItemId = Guid.Empty, Kind = MediaKind.Series, Name = string.Empty, ProviderIds = seriesIds };
-                            series[seriesKey] = show = FindByIds(user, BaseItemKind.Series, seriesIds, MediaKeys.For(probe)) as Series;
-                        }
-
                         if (show is not null)
                         {
                             if (!episodes.TryGetValue(show.Id, out var numbered))
@@ -198,6 +254,7 @@ public sealed class JellyfinHost : ILibraryFacts
             {
                 null => null,
                 Series show => SeriesSnapshot(show),
+                Season whole => SeasonSnapshot(whole),
                 _ => Snapshot(found),
             };
         };
@@ -248,7 +305,7 @@ public sealed class JellyfinHost : ILibraryFacts
                      Limit = 5,
                  }))
         {
-            var snapshot = item is Series show ? SeriesSnapshot(show) : Snapshot(item);
+            var snapshot = item switch { Series show => SeriesSnapshot(show), Season season => SeasonSnapshot(season), _ => Snapshot(item) };
             if (snapshot is not null && MediaKeys.For(snapshot).Intersect(keys).Any())
             {
                 return item;

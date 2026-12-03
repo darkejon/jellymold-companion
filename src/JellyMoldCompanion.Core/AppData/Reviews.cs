@@ -46,7 +46,7 @@ public sealed record TitleReviewInput
 public sealed record TitleReviewOutcome(string Result, string? Reason, Guid? ItemId);
 
 /// <summary>
-/// Each person's ratings of films, episodes and series, with a few words if they like: theirs alone, kept on their
+/// Each person's ratings of films, episodes, seasons and series, with a few words if they like: theirs alone, kept on their
 /// own server whatever device or app they use next. One review a person a title, whichever copy of it, or server, they
 /// rated it on: found by the title's provider ids, and kept under this library's copy once it has one (§7a). The last
 /// rating made wins, by the time the person made it rather than the order devices reach the server, so a phone that was
@@ -71,8 +71,8 @@ public static class Reviews
 
     public static readonly DateTimeOffset Earliest = new(1990, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    /// <summary>What can be rated: films, episodes and series as a whole. Not seasons, music or home videos.</summary>
-    public static readonly IReadOnlySet<MediaKind> Kinds = new HashSet<MediaKind> { MediaKind.Movie, MediaKind.Episode, MediaKind.Series };
+    /// <summary>What can be rated: films, episodes, seasons and series as a whole. Not music or home videos.</summary>
+    public static readonly IReadOnlySet<MediaKind> Kinds = new HashSet<MediaKind> { MediaKind.Movie, MediaKind.Episode, MediaKind.Season, MediaKind.Series };
 
     /// <summary>
     /// Rates an item, or rates it again: the rating and words replace the review's whole. Ignored when the person's
@@ -95,14 +95,14 @@ public static class Reviews
         {
             if (item.ItemId != itemId || !Kinds.Contains(item.Kind))
             {
-                throw new AppDataException("Films, episodes and series can be rated. Seasons cannot: rate the series, or an episode.");
+                throw new AppDataException("Films, episodes, seasons and series can be rated, and nothing else.");
             }
 
             s.UpsertMedia(item, now);
         }
         else if (!Known(s, userId, itemId))
         {
-            throw new AppDataException("There is no such film, episode or series here.", notFound: true);
+            throw new AppDataException("There is no such film, episode, season or series here.", notFound: true);
         }
 
         return Save(s, userId, itemId, rating, text, at, now);
@@ -157,7 +157,7 @@ public static class Reviews
 
         if (Titles.Snapshot(input.Item, Kinds, fallback: null, out _) is not { } title)
         {
-            return input.Item?.Type is "Season" or "Audio" or "AudioBook" or "Video" or "MusicAlbum" or "BoxSet"
+            return input.Item?.Type is "Audio" or "AudioBook" or "Video" or "MusicAlbum" or "BoxSet"
                 ? Reject("notRateable")
                 : Reject("badItem");
         }
@@ -361,12 +361,12 @@ public static class Reviews
 
     /// <summary>
     /// An item gone from the library (or hidden from the person now) that can still be rated from what was kept of it:
-    /// a film, episode or series this person has already reviewed or watched.
+    /// a film, episode, season or series this person has already reviewed or watched.
     /// </summary>
     private static bool Known(HistoryStore s, Guid userId, Guid itemId) => s.Scalar(
         """
         SELECT 1 FROM media m
-        WHERE m.item_id = $item AND m.kind IN ('Movie', 'Episode', 'Series')
+        WHERE m.item_id = $item AND m.kind IN ('Movie', 'Episode', 'Season', 'Series')
           AND (EXISTS (SELECT 1 FROM reviews r WHERE r.user_id = $user AND r.item_id = m.item_id)
                OR EXISTS (SELECT 1 FROM viewings v WHERE v.user_id = $user AND v.item_id = m.item_id));
         """,

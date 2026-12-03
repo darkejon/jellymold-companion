@@ -76,7 +76,7 @@ public static class Titles
         }
 
         var name = Clean(input.Name);
-        if (name is null && kind != MediaKind.Episode)
+        if (name is null && kind is not (MediaKind.Episode or MediaKind.Season))
         {
             problem = "Item.Name is missing.";
             return null;
@@ -113,6 +113,37 @@ public static class Titles
             case MediaKind.Series:
                 var show = new MediaSnapshot { ItemId = Guid.Empty, Kind = MediaKind.Series, Name = name!, ProviderIds = ids };
                 snapshot = show with { ItemId = Unmatched.SyntheticId(MediaKeys.For(show).FirstOrDefault() ?? "series:" + LibraryIndex.Normalise(name!)) };
+                break;
+
+            case MediaKind.Season:
+                // Known by its series (a name or provider ids) and its number, or by ids of its own. Its own ids are a
+                // season's (a TVDB season id), never taken for the series'.
+                var ofSeries = Clean(input.SeriesName);
+                if ((input.SeasonNumber is null || (ofSeries is null && seriesIds.Count == 0)) && ids.Count == 0)
+                {
+                    problem = "A season needs its series (a name or provider ids) and its number.";
+                    return null;
+                }
+
+                // The series' made-up id as a kept episode of it has (Unmatched.Episode), so the two agree.
+                var showKey = MediaKeys.For(new MediaSnapshot { ItemId = Guid.Empty, Kind = MediaKind.Movie, Name = ofSeries ?? string.Empty, ProviderIds = seriesIds })
+                    .FirstOrDefault() ?? "series:" + LibraryIndex.Normalise(ofSeries ?? "Untitled");
+                var wholeSeason = new MediaSnapshot
+                {
+                    ItemId = Guid.Empty,
+                    Kind = MediaKind.Season,
+                    Name = name ?? (input.SeasonNumber is 0 ? "Specials" : string.Create(CultureInfo.InvariantCulture, $"Season {input.SeasonNumber}")),
+                    SeriesId = Unmatched.SyntheticId(showKey),
+                    SeriesName = ofSeries ?? "Untitled",
+                    SeasonNumber = input.SeasonNumber,
+                    ProviderIds = ids,
+                    SeriesProviderIds = seriesIds,
+                };
+                snapshot = wholeSeason with
+                {
+                    ItemId = Unmatched.SyntheticId(MediaKeys.For(wholeSeason).FirstOrDefault()
+                                                   ?? string.Create(CultureInfo.InvariantCulture, $"{showKey}|s{input.SeasonNumber}")),
+                };
                 break;
 
             default:

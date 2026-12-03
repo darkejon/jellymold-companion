@@ -232,7 +232,7 @@ public class ElsewhereTests
     }
 
     [Theory]
-    [InlineData("Season", 8, null, "notRateable")]
+    [InlineData("Audio", 8, null, "notRateable")]
     [InlineData("Movie", 11, null, "badRating")]
     [InlineData("Movie", null, null, "badRating")]
     [InlineData("Movie", 8, 701, "tooLong")]

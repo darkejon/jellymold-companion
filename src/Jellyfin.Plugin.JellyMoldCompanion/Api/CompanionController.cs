@@ -77,6 +77,8 @@ public sealed class CompanionController : CompanionControllerBase
                 "store", "household", "quiz", "segments", "home", "pictureCrop", "statsPage", "hlsSubtitles", "reviews",
                 // A person's ratings and history from other servers, kept here (§7a): POST /Reviews, POST /History/OtherServers.
                 "reviewsByTitle", "otherServerHistory",
+                // Seasons rated as well as films, episodes and series (0.13.0): the app offers its Season tab only where listed.
+                "seasonReviews",
             }.Concat(_ratings.Offering ? ["ratings"] : Array.Empty<string>())
                 // "episodeNotifications" while the plugin tells JellyMold apps about new episodes (§16 idea 16): the app
                 // offers its "Each episode" switch only where it is listed.
@@ -181,7 +183,7 @@ public sealed class CompanionController : CompanionControllerBase
         var kinds = new List<MediaKind>();
         foreach (var name in (kind ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (!Enum.TryParse<MediaKind>(name, ignoreCase: true, out var parsed) || parsed == MediaKind.Series)
+            if (!Enum.TryParse<MediaKind>(name, ignoreCase: true, out var parsed) || parsed is MediaKind.Series or MediaKind.Season)
             {
                 return Problem(StatusCodes.Status400BadRequest, $"Unknown kind '{name}'. Use Movie, Episode, Video, Audio or AudioBook.");
             }

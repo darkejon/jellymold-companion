@@ -52,6 +52,25 @@ public static class MediaKeys
 
                 break;
 
+            case MediaKind.Season:
+                // A season (kept for a review of it) is its series and its number, as an episode is its series and its
+                // numbers, Specials (0) included.
+                if (item.SeasonNumber is int number)
+                {
+                    foreach (var (provider, id) in Present(item.SeriesProviderIds, Providers))
+                    {
+                        keys.Add(string.Create(CultureInfo.InvariantCulture, $"{provider}-series:{id}|s{number:00}"));
+                    }
+                }
+
+                // A TVDB season id, where it has one of its own.
+                foreach (var (provider, id) in Present(item.ProviderIds, Providers))
+                {
+                    keys.Add($"{provider}-season:{id}");
+                }
+
+                break;
+
             case MediaKind.Audio:
                 foreach (var (provider, id) in Present(item.ProviderIds, MusicProviders))
                 {

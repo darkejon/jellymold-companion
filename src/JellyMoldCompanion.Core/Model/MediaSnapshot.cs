@@ -15,6 +15,11 @@ public enum MediaKind
     AudioBook,
     /// <summary>A series as a whole: kept only for a person's review of it, never recorded.</summary>
     Series,
+    /// <summary>
+    /// One season of a series (Specials are season 0): kept only for a person's review of it, never recorded. Known by its
+    /// series and its number; its own provider ids, where it has them, are its own, never the series'.
+    /// </summary>
+    Season,
 }
 
 /// <summary>
