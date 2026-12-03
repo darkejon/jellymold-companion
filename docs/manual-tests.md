@@ -316,9 +316,19 @@ maintainer's OK): Jellyfin 12 read both episodes' chapters (0, 120, 240, 360, 48
 learned intro and credits on them refused as `chapterGrid`, and the library was removed again, leaving *Minecraft
 videos*, *Movies* and *TV Shows* as they were and no plugin warnings in the log.
 
+**On JRDisk (Jellyfin 12.4.0), 2026-12-03, with the maintainer's OK to read its log.** It installed 12.0.13.0 from the
+catalog at 10:16 and restarted; 30 s later the cleanup removed four learned intros, *Yellowjackets* S1E1–4, each ten
+minutes long (601.8–1202.3 s on S1E1), and logged *Checked the learned intros and credits of 4 items once: removed 4
+from 4 items*, with no plugin warnings. Jellyfin holds no segments for those four episodes now. **All four went as
+`tooLong`, not `chapterGrid`**: the real files have eight chapters, five of about ten minutes and then two short ones
+(about 5 minutes and 1 minute) before the last, so only 5 of the 7 inner lengths sit near the median, 71%, under the
+rule's 75%. The app's own `isChapterGrid` gives the same answer (the rule is the same, by design); its *Yellowjackets*
+test case has six chapters, all ten minutes, and so does not show this. Told to the app's session; any change to the rule
+is made in both.
+
 | # | Do this | Expect |
 |---|---|---|
-| 1 | After JRDisk updates itself to 0.13.0 (and restarts): Dashboard → Logs, the log of that start | *Removed a learned Intro that cannot be right (the file is chaptered by the clock) from …* for *Yellowjackets* S1E1, 601–1202 s, a line for each other one, then *Checked the learned intros and credits of n items once: removed m* |
+| 1 | ✅ 2026-12-03 (see above; removed as too long, not as a chapter grid). After JRDisk updates itself to 0.13.0 (and restarts): Dashboard → Logs, the log of that start | *Removed a learned Intro that cannot be right (…) from …* for *Yellowjackets* S1E1, 601–1202 s, a line for each other one, then *Checked the learned intros and credits of n items once: removed m* |
 | 2 | Play *Yellowjackets* S1E1 in Jellyfin's web client, past ten minutes | No *Skip Intro* at 10:01 |
 | 3 | Restart Jellyfin again; Dashboard → Logs | No *Checked the learned intros* line: it ran once |
 | 4 | In JellyMold, open a show's season and rate it from the rating sheet's *Season* tab | The tab is there; `/JellyMold/v1/Reviews` in a browser signed in as you shows it with `"Type": "Season"`, the show's name and the season's number |
