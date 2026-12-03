@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/darkejon/jellymold-companion/main/images/jellymold-companion.png",
     "versions": [
       {
+        "version": "12.0.13.0",
+        "changelog": "Learned intros and credits that cannot be right are refused: on a file chaptered by the clock, or an intro over three minutes. Any already held are removed once, and named in the log. Seasons can be rated, by JellyMold's rating sheet.",
+        "targetAbi": "12.1.0.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.13.0/jellymold-companion_12.0.13.0.zip",
+        "checksum": "f1deaefb38f64dae84b8b6c8330aa4bb",
+        "timestamp": "2026-12-03T15:11:07Z"
+      },
+      {
         "version": "12.0.12.0",
         "changelog": "New-episode notices say how long each season is, so JellyMold can say a whole season is ready (\"Season 1 is ready to watch, all 10 episodes\"); looked up on TMDB through Jellyfin's own TMDb client, nothing to set up. A double episode counts as both its episodes.",
         "targetAbi": "12.1.0.0",
@@ -111,6 +119,14 @@
         "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.3.0/jellymold-companion_12.0.3.0.zip",
         "checksum": "33088bcf91d88a016b22f97f9de2f9b7",
         "timestamp": "2026-10-30T19:59:08Z"
+      },
+      {
+        "version": "10.0.13.0",
+        "changelog": "Learned intros and credits that cannot be right are refused: on a file chaptered by the clock, or an intro over three minutes. Any already held are removed once, and named in the log. Seasons can be rated, by JellyMold's rating sheet.",
+        "targetAbi": "10.10.7.0",
+        "sourceUrl": "https://jellymold-companion-downloads.virtueapps26.workers.dev/releases/download/v0.13.0/jellymold-companion_10.0.13.0.zip",
+        "checksum": "89c30515d1f8c3bad06a4428386b0b2a",
+        "timestamp": "2026-12-03T15:11:07Z"
       },
       {
         "version": "10.0.12.0",
