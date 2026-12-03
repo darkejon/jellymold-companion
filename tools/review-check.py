@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Checks the reviews endpoints (design §16 idea 17) on a running server, as JellyMold would use them: rating a film, an
-episode and a series, a stale rating from an offline device, the change feed, deleting, the export, and the refusals.
+episode, a season and a series, a season by title (found by its series and number, or kept), a stale rating from an offline device, the change feed, deleting, the export, and the refusals.
 With a second, ordinary person's token, also that one person cannot read another's reviews and an admin can.
 
     JELLYFIN_TOKEN=… [JELLYFIN_VIEWER_TOKEN=…] tools/review-check.py --server http://localhost:8097
@@ -77,6 +77,7 @@ try:
     _, info = call("GET", "/JellyMold/v1/Info", token=admin)
     print(f"  Plugin {info['PluginVersion']} on Jellyfin {info['Server']['Version']}; You.Trakt = {info['You'].get('Trakt')}")
     check("/Info lists reviews", "reviews" in info["Features"])
+    check("/Info lists seasonReviews", "seasonReviews" in info["Features"])
     check("/Info says how long a review's words may be", info.get("Reviews") == {"TextCharacters": 700}, f"{info.get('Reviews')}")
     trakt = info["You"].get("Trakt")
     check("/Info says whether Trakt is here", isinstance(trakt, dict) and isinstance(trakt.get("Installed"), bool))
@@ -106,6 +107,8 @@ try:
     while start.get("More"):
         start = call("GET", "/JellyMold/v1/Reviews", query={"Since": start["Next"]}, token=admin)[1]
     token = start["Next"]
+    counts = lambda s: (s["Films"]["Watched"], s["Episodes"]["Watched"], s["Series"]["Started"], s["Series"]["Finished"])
+    before = counts(call("GET", "/JellyMold/v1/Summary", token=admin)[1])
 
     status, got = rate(film["Id"], {"Rating": 7, "Text": "  Rated by the check. ★★★½  ", "RatedAt": when(0)})
     check("PUT a film's review", status == 200 and got["Rating"] == 7 and got["Text"] == "Rated by the check. ★★★½"
@@ -122,8 +125,40 @@ try:
     status, got = rate(series["Id"], {"Rating": 9, "Text": None})
     check("PUT a series'", status == 200 and got["Item"]["Type"] == "Series" and got["Item"]["Name"] == series["Name"], f"{status} {got}")
 
+    # A season (0.13.0): by its id, then by title as another server would send it.
+    status, got = rate(season["Id"], {"Rating": 6, "Text": "A season, rated by the check."})
+    item = got.get("Item", {}) if isinstance(got, dict) else {}
+    check("PUT a season's, with its show and number", status == 200 and item.get("Type") == "Season"
+          and item.get("SeasonNumber") == season.get("IndexNumber") and item.get("SeriesName") == season.get("SeriesName")
+          and (item.get("SeriesId") or "").replace("-", "") == (season.get("SeriesId") or "").replace("-", "")
+          and item.get("EpisodeNumber") is None, f"{status} {got}")
+    show = call("GET", f"/Users/{me_id}/Items/{season['SeriesId']}", token=admin)[1]
+    show_ids = {k: v for k, v in (show.get("ProviderIds") or {}).items() if k in ("Tvdb", "Tmdb", "Imdb") and v}
+    by_title = {"Type": "Season", "Name": season["Name"], "SeriesName": season.get("SeriesName"),
+                "SeriesId": uuid.uuid4().hex, "SeasonNumber": season.get("IndexNumber"), "SeriesProviderIds": show_ids,
+                "ProviderIds": {}}
+    if show_ids and season.get("IndexNumber") is not None:
+        status, got = call("POST", "/JellyMold/v1/Reviews", {"Reviews": [
+            {"Item": by_title, "Rating": 8, "Text": "By title.", "RatedAt": when(1)}]}, token=admin)
+        result = got["Results"][0] if status == 200 else {}
+        check("POST a season by title: found by its series and number", result.get("Result") == "Saved"
+              and (result.get("Review") or {}).get("ItemId") == season["Id"]
+              and result["Review"]["Item"].get("Origin") == "Library", f"{status} {got}")
+    else:
+        print(f"  (skipped matching by title: {show.get('Name')!r} has no provider ids)")
+    nowhere = {"Type": "Season", "Name": "Specials", "SeriesName": "A Show Nowhere Else", "SeasonNumber": 0,
+               "SeriesProviderIds": {"Tvdb": "990000417"}, "ProviderIds": {}}
+    status, got = call("POST", "/JellyMold/v1/Reviews", {"Reviews": [{"Item": nowhere, "Rating": 5, "RatedAt": when(0)}]}, token=admin)
+    kept = (got["Results"][0].get("Review") or {}) if status == 200 else {}
+    check("POST a season not here: kept as a title from elsewhere", status == 200 and got["Results"][0]["Result"] == "Saved"
+          and kept["Item"]["Type"] == "Season" and kept["Item"]["SeasonNumber"] == 0
+          and kept["Item"]["Origin"] == "OtherServer" and not kept["Item"]["InLibrary"], f"{status} {got}")
+    status, got = call("POST", "/JellyMold/v1/Reviews", {"Reviews": [{"Item": nowhere, "Deleted": True, "RatedAt": when(1)}]}, token=admin)
+    check("and deleted by title", status == 200 and got["Results"][0]["Result"] == "Deleted", f"{status} {got}")
+    after = counts(call("GET", "/JellyMold/v1/Summary", token=admin)[1])
+    check("rating counts as watching nothing", after == before, f"{before} then {after}")
+
     for what, item_id, body, expected in [
-        ("a season is refused", season["Id"], {"Rating": 6}, 400),
         ("11 is refused", film["Id"], {"Rating": 11}, 400),
         ("no rating is refused", film["Id"], {"Text": "Words alone"}, 400),
         ("701 characters are refused", film["Id"], {"Rating": 6, "Text": "a" * 701}, 400),
@@ -139,7 +174,9 @@ try:
 
     status, feed = call("GET", "/JellyMold/v1/Reviews", query={"Since": token}, token=admin)
     ids = {r["ItemId"] for r in feed["Changed"]}
-    check("the feed has all three", {film["Id"], episode["Id"], series["Id"]} <= ids, f"{ids}")
+    check("the feed has all four", {film["Id"], episode["Id"], series["Id"], season["Id"]} <= ids, f"{ids}")
+    check("the feed calls the season a Season", any(r["ItemId"] == season["Id"] and r["Item"]["Type"] == "Season"
+                                                    for r in feed["Changed"]))
     token = feed["Next"]
 
     status, got = delete(film["Id"], at=when(0))
@@ -178,7 +215,8 @@ try:
 
     for item in (episode, series):
         delete(item["Id"])
-    check("left nothing rated", all(review(i["Id"])[0] == 404 for i in (film, episode, series)))
+    delete(season["Id"], at=when(2))  # rated by title a minute ahead, above
+    check("left nothing rated", all(review(i["Id"])[0] == 404 for i in (film, episode, series, season)))
 finally:
     if signed_in:
         call("POST", "/Sessions/Logout", token=admin)

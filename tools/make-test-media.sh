@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A small library for the test servers, generated rather than copied: five films (one letterboxed, one with
-# subtitles), a series of three episodes, an album of three songs and two audiobooks (one file, and one split into
+# subtitles), a series of three episodes, a series chaptered every two minutes, an album of three songs and two audiobooks (one file, and one split into
 # chapter files). Test patterns and tones, a few tens of megabytes in all. Written to test-media/ (gitignored).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -47,6 +47,20 @@ if [[ ! -f "$scope" ]]; then
 fi
 for e in 1 2 3; do
   video "$OUT/Shows/Test Show/Season 01/Test Show S01E0$e.mkv" 180 "Episode $e"
+done
+# Chaptered by the clock, a mark every two minutes, as Yellowjackets is every ten: a learned intro or credits on it cannot
+# be right, and the plugin refuses one (0.13.0).
+for e in 1 2; do
+  clock="$OUT/Shows/Clock Show/Season 01/Clock Show S01E0$e.mkv"
+  [[ -f "$clock" ]] && continue
+  mkdir -p "$(dirname "$clock")"
+  marks="$(mktemp)"
+  { echo ";FFMETADATA1"; for c in 0 1 2 3 4; do
+      printf '[CHAPTER]\nTIMEBASE=1/1000\nSTART=%d\nEND=%d\n' $((c * 120000)) $(((c + 1) * 120000)); done; } > "$marks"
+  "$FFMPEG" -loglevel error -f lavfi -i "testsrc=size=320x180:rate=5:duration=600" -f lavfi -i "sine=frequency=330:duration=600" \
+    -i "$marks" -map 0:v -map 1:a -map_chapters 2 -c:v libx264 -preset ultrafast -crf 40 -c:a aac -b:a 32k \
+    -metadata title="Episode $e" -shortest "$clock"
+  rm -f "$marks"
 done
 audio "$OUT/Music/Test Artist/Test Album/01 - First Song.mp3" 200 "First Song" "Test Artist" "Test Album" 1
 audio "$OUT/Music/Test Artist/Test Album/02 - Second Song.mp3" 150 "Second Song" "Test Artist" "Test Album" 2

@@ -86,7 +86,9 @@ time.sleep(2)
 
 print("\nWhat the plugin recorded")
 history = call("GET", "/JellyMold/v1/History", query={"limit": "10"})["Items"]
-by_item = {h["Item"]["Id"].replace("-", ""): h for h in history}
+by_item = {}
+for h in history:  # newest first: an earlier run's entry for the same item is not this one
+    by_item.setdefault(h["Item"]["Id"].replace("-", ""), h)
 f = by_item.get(film["Id"].replace("-", ""))
 e = by_item.get(episode["Id"].replace("-", ""))
 check("the film has a history entry", f is not None)
@@ -136,7 +138,9 @@ if viewer:
     code, body = status_as_viewer("/JellyMold/v1/Info")
     check("can read Info", code == 200 and body["You"]["IsAdmin"] is False, str(code))
     code, body = status_as_viewer("/JellyMold/v1/History")
-    check("sees only their own history", code == 200 and body["TotalRecordCount"] == 0, f"{code}, {body and body['TotalRecordCount']} entries")
+    seen = {h["Item"]["Id"].replace("-", "") for h in (body or {}).get("Items", [])}
+    check("sees only their own history", code == 200 and not seen & {film["Id"].replace("-", ""), episode["Id"].replace("-", "")},
+          f"{code}, {body and body['TotalRecordCount']} entries")
     code, _ = status_as_viewer("/JellyMold/v1/History", {"userId": me["Id"]})
     check("is refused someone else's history", code == 403, str(code))
     code, _ = status_as_viewer("/JellyMold/v1/Admin/Status")

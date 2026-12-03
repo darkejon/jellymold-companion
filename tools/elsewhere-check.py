@@ -158,7 +158,7 @@ try:
         SeriesProviderIds=series.get("ProviderIds") or {}, ProviderIds={})
     status, results = rate({"Item": NOWHERE, "Rating": 7, "Text": "Seen somewhere else.", "RatedAt": when(0)},
                            {"Item": here_item, "Rating": 8, "RatedAt": when(0)},
-                           {"Item": {"Type": "Season", "Name": "Season 1"}, "Rating": 6},
+                           {"Item": {"Type": "Audio", "Name": "A Song", "Artists": ["Someone"]}, "Rating": 6},
                            {"Item": NOWHERE, "Rating": 11})
     check("POST /Reviews answers each in order", status == 200 and [r["Result"] for r in results] == ["Saved", "Saved", "Rejected", "Rejected"],
           f"{status} {results}")
@@ -168,7 +168,7 @@ try:
               and not results[0]["Review"]["Item"]["InLibrary"], f"{results[0]}")
         check("a title in the library is kept under its copy", results[1]["Review"]["ItemId"] == here["Id"]
               and results[1]["Review"]["Item"]["InLibrary"], f"{results[1]}")
-        check("a season is not rateable, 11 is a bad rating",
+        check("a song is not rateable, 11 is a bad rating",
               [r["Reason"] for r in results[2:]] == ["notRateable", "badRating"], f"{results[2:]}")
     status, got = call("GET", f"/JellyMold/v1/Items/{here['Id']}/Review", token=admin)
     check("GET finds it under the library's copy", status == 200 and got["Rating"] == 8, f"{status} {got}")
