@@ -51,6 +51,89 @@ public sealed class LearnedSegmentProvider : IMediaSegmentProvider
 #endif
 }
 
+/// <summary>
+/// Once, shortly after the server starts on 0.13.0 or later: removes the learned intros and credits an app put here
+/// before Companion could tell they were wrong (<c>BadSegmentCleanup</c>), and has Jellyfin drop its copies, as the
+/// admin's DELETE does. Each removal is in the log.
+/// </summary>
+public sealed class BadSegmentCleanupService : Microsoft.Extensions.Hosting.IHostedService, IDisposable
+{
+    private readonly CompanionService _companion;
+    private readonly Jellyfin.ChapterLookup _chapters;
+    private readonly SegmentRefresher _refresher;
+    private readonly ILibraryManager _library;
+    private readonly ILogger<BadSegmentCleanupService> _logger;
+    private readonly CancellationTokenSource _stopping = new();
+    private Task? _run;
+
+    public BadSegmentCleanupService(CompanionService companion, Jellyfin.ChapterLookup chapters, SegmentRefresher refresher,
+        ILibraryManager library, ILogger<BadSegmentCleanupService> logger)
+    {
+        _companion = companion;
+        _chapters = chapters;
+        _refresher = refresher;
+        _library = library;
+        _logger = logger;
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        _run = Task.Run(() => RunAsync(_stopping.Token), CancellationToken.None);
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await _stopping.CancelAsync().ConfigureAwait(false);
+        if (_run is not null)
+        {
+            await Task.WhenAny(_run, Task.Delay(TimeSpan.FromSeconds(10), cancellationToken)).ConfigureAwait(false);
+        }
+    }
+
+    public void Dispose() => _stopping.Dispose();
+
+    private async Task RunAsync(CancellationToken stopping)
+    {
+        try
+        {
+            // Let the server finish starting, and its library settle, first.
+            await Task.Delay(TimeSpan.FromSeconds(30), stopping).ConfigureAwait(false);
+            if (!_companion.Recording.IsRecording || BadSegmentCleanup.Done(_companion.Database))
+            {
+                return;
+            }
+
+            // Read from Jellyfin before the write, so the recorder never waits on it.
+            var chapters = BadSegmentCleanup.Candidates(_companion.Database).ToDictionary(id => id, _chapters.Starts);
+            var removed = await _companion.Recording.Write(s => BadSegmentCleanup.Run(s, chapters, DateTimeOffset.UtcNow)).ConfigureAwait(false);
+            foreach (var r in removed)
+            {
+                _logger.LogInformation(
+                    "Removed a learned {Kind} that cannot be right ({Reason}) from {Item} ({ItemId}): {Start:0.#}–{End:0.#} s",
+                    r.Kind, r.Reason == "chapterGrid" ? "the file is chaptered by the clock" : "longer than a title sequence runs",
+                    _library.GetItemById(r.ItemId)?.Name ?? "an item no longer in the library", r.ItemId.ToString("N"), r.StartSeconds, r.EndSeconds);
+            }
+
+            var items = removed.Select(r => r.ItemId).Distinct().ToList();
+            _logger.LogInformation("Checked the learned intros and credits of {Checked} items once: removed {Removed} from {Items} items",
+                chapters.Count, removed.Count, items.Count);
+            if (items.Count > 0)
+            {
+                // Jellyfin keeps its own copy; have it ask its providers again, so ours is gone from it too.
+                await _refresher.Publish(items, overwrite: true).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception e)
+        {
+            _logger.LogWarning(e, "Could not check the learned intros and credits; it is tried again at the next start");
+        }
+    }
+}
+
 /// <summary>Asks Jellyfin to fetch an item's segments from its providers now, rather than at the next 12-hourly run.</summary>
 public sealed class SegmentRefresher
 {

@@ -216,12 +216,90 @@ public sealed record SegmentInput
 
 public sealed record Segment(Guid ItemId, string Kind, double StartSeconds, double EndSeconds, string? Source, DateTime UpdatedAt);
 
+/// <summary>A segment not kept, and why: <c>chapterGrid</c> or <c>tooLong</c> (<see cref="SegmentRules"/>).</summary>
+public sealed record SegmentRefusal(Guid ItemId, string Kind, double StartSeconds, double EndSeconds, string Reason);
+
+/// <summary>What a batch of segments came to: how many were kept, and those refused for the app's guess being wrong.</summary>
+public sealed record SegmentsOutcome(int Saved, IReadOnlyList<SegmentRefusal> Refused);
+
+/// <summary>
+/// When an app's learned intro or credits cannot be right (2026-12-02), matching JellyMold's own rule
+/// (<c>IntroDetector.isChapterGrid</c> and <c>IntroDetector.maxLength</c> in the app). JellyMold learns a title sequence
+/// as the chapter whose length holds steady across a season. A file chaptered by the clock — <i>Yellowjackets</i>, a mark
+/// every ten minutes — has every chapter steady, so S1E1's second chapter, 601–1202 s, was learned as its intro and
+/// published to every app in the house. On such a file the chapter lengths say nothing, for the intro and the credits
+/// alike (the credits being the grid's remainder, steady too across a season of similar runtimes).
+/// </summary>
+public static class SegmentRules
+{
+    /// <summary>What JellyMold calls a segment it worked out from a season's chapters, rather than one a chapter is named for.</summary>
+    public const string Learned = "learned";
+
+    /// <summary>The longest a title sequence runs; the longest real ones are about two minutes.</summary>
+    public const double MaxIntroSeconds = 180;
+
+    /// <summary>How near a chapter's length may sit to the others' for them to count as one grid.</summary>
+    public const double GridTolerance = 10;
+
+    /// <summary>
+    /// Whether a file is chaptered at a fixed interval throughout: its chapters, the last left out (it is the
+    /// remainder), number at least three, and three quarters of them sit within <see cref="GridTolerance"/> of their
+    /// median, so one odd mark does not hide a grid.
+    /// </summary>
+    /// <param name="chapterStarts">Where each chapter starts, in seconds, in order.</param>
+    public static bool IsChapterGrid(IReadOnlyList<double> chapterStarts)
+    {
+        // The lengths of every chapter but the last: the gaps between marks.
+        var starts = chapterStarts.Order().ToList();
+        var inner = starts.Zip(starts.Skip(1), (a, b) => b - a).Order().ToList();
+        if (inner.Count < 3)
+        {
+            return false;
+        }
+
+        var median = inner[inner.Count / 2];
+        return inner.Count(l => Math.Abs(l - median) <= GridTolerance) >= inner.Count * 0.75;
+    }
+
+    /// <summary>
+    /// Why a segment cannot be right, or null when it may be. Only an app's learned intro or credits are judged: a
+    /// learned intro longer than <see cref="MaxIntroSeconds"/>, or a learned intro or credits on a file whose own
+    /// chapters form a grid. <paramref name="chapterStarts"/> null (not known) judges the length alone.
+    /// </summary>
+    public static string? Fault(string kind, string? source, double startSeconds, double endSeconds, IReadOnlyList<double>? chapterStarts)
+    {
+        var intro = string.Equals(kind, "Intro", StringComparison.OrdinalIgnoreCase);
+        if (!string.Equals(source, Learned, StringComparison.OrdinalIgnoreCase)
+            || !intro && !string.Equals(kind, "Outro", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (chapterStarts is not null && IsChapterGrid(chapterStarts))
+        {
+            return "chapterGrid";
+        }
+
+        return intro && endSeconds - startSeconds > MaxIntroSeconds ? "tooLong" : null;
+    }
+}
+
 public static class Segments
 {
     public static readonly IReadOnlyList<string> Kinds = ["Intro", "Outro", "Recap", "Preview", "Commercial"];
 
-    public static int Put(HistoryStore s, IReadOnlyList<SegmentInput> segments, Func<Guid, long?> runtime, Guid by, DateTimeOffset now)
+    /// <summary>
+    /// Keeps an app's segments, one of each kind per item. A segment that is malformed, or of an item not here, refuses
+    /// the whole batch (an <see cref="AppDataException"/>); a learned intro or credits that <see cref="SegmentRules"/>
+    /// says cannot be right refuses only itself, and is listed, so an older app cannot put one back and the rest of its
+    /// batch is still kept.
+    /// </summary>
+    /// <param name="chapters">Where an item's chapters start, in seconds; null when not known.</param>
+    public static SegmentsOutcome Put(HistoryStore s, IReadOnlyList<SegmentInput> segments, Func<Guid, long?> runtime, Guid by, DateTimeOffset now,
+        Func<Guid, IReadOnlyList<double>?>? chapters = null)
     {
+        var saved = 0;
+        var refused = new List<SegmentRefusal>();
         foreach (var seg in segments)
         {
             var kind = Kinds.FirstOrDefault(k => string.Equals(k, seg.Kind, StringComparison.OrdinalIgnoreCase))
@@ -237,6 +315,13 @@ public static class Segments
                 throw new AppDataException($"A segment runs forwards, within the item's {lengthSeconds:0} seconds.");
             }
 
+            if (SegmentRules.Fault(kind, seg.Source, seg.StartSeconds, seg.EndSeconds, chapters?.Invoke(seg.ItemId)) is { } reason)
+            {
+                refused.Add(new SegmentRefusal(seg.ItemId, kind, seg.StartSeconds, seg.EndSeconds, reason));
+                continue;
+            }
+
+            saved++;
             s.Execute(
                 """
                 INSERT INTO segments (item_id, kind, start_ticks, end_ticks, source, updated_by, updated_at)
@@ -249,12 +334,89 @@ public static class Segments
                 ("$at", now.ToUnixTimeMilliseconds()));
         }
 
-        return segments.Count;
+        return new SegmentsOutcome(saved, refused);
     }
 
     public static int Delete(HistoryStore s, Guid itemId, string? kind) => s.Execute(
         "DELETE FROM segments WHERE item_id = $item AND ($kind IS NULL OR kind = $kind);",
         ("$item", itemId.ToString("N")), ("$kind", kind));
+}
+
+/// <summary>
+/// Clears out, once, the learned intros and credits <see cref="SegmentRules"/> says cannot be right, which apps put here
+/// before the rule existed (0.13.0). Code rather than a migration: it needs each item's chapters from Jellyfin, and a
+/// migration only ever adds (design §10.2). It records that it ran in <c>meta</c>, so it runs once; every other segment
+/// is left alone, and nothing else is touched.
+/// </summary>
+public static class BadSegmentCleanup
+{
+    public const string DoneKey = "bad_learned_segments_cleaned_at";
+
+    /// <summary>Whether the cleanup has run on this database.</summary>
+    public static bool Done(HistoryDatabase database)
+    {
+        using var c = database.Open(readOnly: true);
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM meta WHERE key = $key;";
+        cmd.Parameters.AddWithValue("$key", DoneKey);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    /// <summary>The items with a learned intro or credits: the ones whose chapters the cleanup needs.</summary>
+    public static IReadOnlyList<Guid> Candidates(HistoryDatabase database)
+    {
+        using var c = database.Open(readOnly: true);
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT item_id FROM segments WHERE kind IN ('Intro', 'Outro') AND LOWER(source) = $learned;";
+        cmd.Parameters.AddWithValue("$learned", SegmentRules.Learned);
+        using var r = cmd.ExecuteReader();
+        var ids = new List<Guid>();
+        while (r.Read())
+        {
+            ids.Add(Guid.Parse(r.GetString(0)));
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// Deletes the bad ones and records that the cleanup ran; nothing at all if it already has. An item missing from
+    /// <paramref name="chapters"/>, or with null (not in the library), is judged on its length alone.
+    /// </summary>
+    public static IReadOnlyList<SegmentRefusal> Run(HistoryStore s, IReadOnlyDictionary<Guid, IReadOnlyList<double>?> chapters, DateTimeOffset now)
+    {
+        if (s.Scalar("SELECT 1 FROM meta WHERE key = $key;", ("$key", DoneKey)) is not null)
+        {
+            return [];
+        }
+
+        var bad = new List<SegmentRefusal>();
+        using (var cmd = s.Command(
+                   "SELECT item_id, kind, start_ticks, end_ticks, source FROM segments WHERE kind IN ('Intro', 'Outro') AND LOWER(source) = $learned;",
+                   ("$learned", SegmentRules.Learned)))
+        using (var r = cmd.ExecuteReader())
+        {
+            while (r.Read())
+            {
+                var item = Guid.Parse(r.GetString(0));
+                var start = TimeSpan.FromTicks(r.GetInt64(2)).TotalSeconds;
+                var end = TimeSpan.FromTicks(r.GetInt64(3)).TotalSeconds;
+                if (SegmentRules.Fault(r.GetString(1), r.GetString(4), start, end, chapters.GetValueOrDefault(item)) is { } reason)
+                {
+                    bad.Add(new SegmentRefusal(item, r.GetString(1), start, end, reason));
+                }
+            }
+        }
+
+        foreach (var segment in bad)
+        {
+            Segments.Delete(s, segment.ItemId, segment.Kind);
+        }
+
+        s.Execute("INSERT INTO meta (key, value) VALUES ($key, $at);",
+            ("$key", DoneKey), ("$at", now.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture)));
+        return bad;
+    }
 }
 
 /// <summary>The reads behind the app-data endpoints, each on its own read-only connection.</summary>

@@ -21,6 +21,9 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<IdleGuessCorrector>());
         serviceCollection.AddHostedService<LibraryListener>();
         serviceCollection.AddSingleton<Segments.SegmentRefresher>();
+        serviceCollection.AddSingleton<ChapterLookup>();
+        // Once, on upgrading to 0.13.0: the learned intros and credits that cannot be right.
+        serviceCollection.AddHostedService<Segments.BadSegmentCleanupService>();
 #if JELLYFIN_12
         serviceCollection.AddSingleton<MediaBrowser.Controller.MediaSegments.IMediaSegmentProvider, Segments.LearnedSegmentProvider>();
 #else

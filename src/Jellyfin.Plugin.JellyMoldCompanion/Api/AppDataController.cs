@@ -21,11 +21,14 @@ public sealed class AppDataController : CompanionControllerBase
 {
     private readonly CompanionService _companion;
     private readonly Segments.SegmentRefresher _segments;
+    private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.ChapterLookup _chapters;
 
-    public AppDataController(CompanionService companion, Segments.SegmentRefresher segments)
+    public AppDataController(CompanionService companion, Segments.SegmentRefresher segments,
+        global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.ChapterLookup chapters)
     {
         _companion = companion;
         _segments = segments;
+        _chapters = chapters;
     }
 
     private AppDataQueries Queries => new(_companion.Database);
@@ -241,7 +244,8 @@ public sealed class AppDataController : CompanionControllerBase
     /// <summary>
     /// Segments an app has learned — an intro found across a season — published to Jellyfin as this plugin's segments, so
     /// every app on the server shows the Skip button. Jellyfin only adds them to an item that has none from another
-    /// provider.
+    /// provider. A learned intro or credits that cannot be right (on a file chaptered by the clock, or an intro over
+    /// three minutes) is refused on its own and listed in <c>Refused</c>; the rest of the batch is kept.
     /// </summary>
     [HttpPost("Segments")]
     [Consumes(MediaTypeNames.Application.Json)]
@@ -250,10 +254,15 @@ public sealed class AppDataController : CompanionControllerBase
         try
         {
             var by = CallerId ?? Guid.Empty;
-            var saved = await _companion.Recording.Write(s =>
-                global::JellyMoldCompanion.AppData.Segments.Put(s, request.Segments, id => _companion.Host.SnapshotById(id)?.RuntimeTicks, by, DateTimeOffset.UtcNow)).ConfigureAwait(false);
-            var published = await _segments.Publish(request.Segments.Select(s => s.ItemId).Distinct().ToList()).ConfigureAwait(false);
-            return new { Saved = saved, Published = published };
+            // Read from Jellyfin before the write, so the recorder never waits on it.
+            var chapters = request.Segments.Select(s => s.ItemId).Distinct().ToDictionary(id => id, _chapters.Starts);
+            var outcome = await _companion.Recording.Write(s =>
+                global::JellyMoldCompanion.AppData.Segments.Put(s, request.Segments, id => _companion.Host.SnapshotById(id)?.RuntimeTicks, by,
+                    DateTimeOffset.UtcNow, id => chapters.GetValueOrDefault(id))).ConfigureAwait(false);
+            var kept = request.Segments.Where(s => !outcome.Refused.Any(r => r.ItemId == s.ItemId && string.Equals(r.Kind, s.Kind, StringComparison.OrdinalIgnoreCase)))
+                .Select(s => s.ItemId).Distinct().ToList();
+            var published = await _segments.Publish(kept).ConfigureAwait(false);
+            return new { outcome.Saved, Published = published, outcome.Refused };
         }
         catch (AppDataException e)
         {
