@@ -3,6 +3,13 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **A file chaptered by the clock is recognised when its last few chapters are short.** The real *Yellowjackets* files
+  end in two short chapters after five of ten minutes, which the first version of the rule did not count as a grid:
+  0.13.0 still removed their ten-minute intros, as too long, but would have kept learned credits on them. The short
+  chapters at the end are now set aside before the rest are compared, as JellyMold now does, line for line.
+
 ## 0.13.0 — 2026-12-03 (builds 10.0.13.0 and 12.0.13.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.13.0

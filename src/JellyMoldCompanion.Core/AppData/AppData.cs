@@ -242,24 +242,44 @@ public static class SegmentRules
     public const double GridTolerance = 10;
 
     /// <summary>
-    /// Whether a file is chaptered at a fixed interval throughout: its chapters, the last left out (it is the
-    /// remainder), number at least three, and three quarters of them sit within <see cref="GridTolerance"/> of their
-    /// median, so one odd mark does not hide a grid.
+    /// Whether a file is chaptered at a fixed interval throughout, by JellyMold's own rule (its
+    /// <c>IntroDetector.isChapterGrid</c>), line for line. The last chapter is left out, and so is the run of shorter
+    /// chapters at the end (2026-12-03): a clock's remainder is shorter than its interval by definition, and it need not
+    /// be one chapter. The real <i>Yellowjackets</i> files end 293.6 s, 80.9 s, 0.3 s after five ten-minute chapters,
+    /// which put them at five alike in seven, under the three quarters, so the first version of this rule passed them,
+    /// and only <see cref="MaxIntroSeconds"/> kept the ten-minute intro out (found by 0.13.0's cleanup on JRDisk). Of
+    /// what is left at least three are needed to call it a pattern, and three quarters of them must sit within
+    /// <see cref="GridTolerance"/> of their median, so one odd mark (a cold open cut at its own time) does not hide a grid.
     /// </summary>
     /// <param name="chapterStarts">Where each chapter starts, in seconds, in order.</param>
     public static bool IsChapterGrid(IReadOnlyList<double> chapterStarts)
     {
-        // The lengths of every chapter but the last: the gaps between marks.
+        // The lengths of every chapter but the last, in chapter order: the gaps between marks.
         var starts = chapterStarts.Order().ToList();
-        var inner = starts.Zip(starts.Skip(1), (a, b) => b - a).Order().ToList();
+        var inner = starts.Zip(starts.Skip(1), (a, b) => b - a).ToList();
         if (inner.Count < 3)
         {
             return false;
         }
 
-        var median = inner[inner.Count / 2];
-        return inner.Count(l => Math.Abs(l - median) <= GridTolerance) >= inner.Count * 0.75;
+        // The clock's remainder: the chapters at the end shorter than the interval, however many there are.
+        var interval = Median(inner);
+        while (inner.Count > 0 && inner[^1] < interval - GridTolerance)
+        {
+            inner.RemoveAt(inner.Count - 1);
+        }
+
+        if (inner.Count < 3)
+        {
+            return false;
+        }
+
+        var centre = Median(inner);
+        return inner.Count(l => Math.Abs(l - centre) <= GridTolerance) >= inner.Count * 0.75;
     }
+
+    /// <summary>The upper median, which is a length the file actually has.</summary>
+    private static double Median(List<double> lengths) => lengths.Order().ElementAt(lengths.Count / 2);
 
     /// <summary>
     /// Why a segment cannot be right, or null when it may be. Only an app's learned intro or credits are judged: a

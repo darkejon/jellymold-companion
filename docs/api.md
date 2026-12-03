@@ -387,10 +387,13 @@ that has none from another provider yet — learned intros fill gaps, they do no
 **Learned guesses that cannot be right are refused** (from release 0.13.0), by JellyMold's own rule. A segment whose
 `Source` is `learned` is refused when:
 
-- it is an `Intro` or `Outro` and the item's own chapters are **a grid**: leaving out the last chapter (the remainder),
-  at least three of them, three quarters within 10 seconds of their median. Such a file is chaptered by the clock
-  (*Yellowjackets*, a mark every ten minutes), so a chapter the same length every episode says nothing about where the
-  titles or the credits are. `Reason: "chapterGrid"`.
+- it is an `Intro` or `Outro` and the item's own chapters are **a grid**. Leave out the last chapter, and then the
+  run of chapters at the end shorter than the interval (the upper median of the others) by more than 10 seconds: the
+  clock's remainder, however many chapters it runs to. Of what is left, at least three, three quarters within 10
+  seconds of their median. Such a file is chaptered by the clock (*Yellowjackets*, a mark every ten minutes, then two
+  short ones), so a chapter the same length every episode says nothing about where the titles or the credits are.
+  `Reason: "chapterGrid"`. *The short chapters at the end are set aside from the release after 0.13.0; in 0.13.0 only
+  the last was, and the real Yellowjackets files passed.*
 - it is an `Intro` longer than **180 seconds**. `Reason: "tooLong"`.
 
 A refused segment is left out and listed in `Refused`; **the rest of the batch is kept**. Anything malformed (an unknown

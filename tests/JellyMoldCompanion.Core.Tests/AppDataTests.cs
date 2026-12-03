@@ -256,8 +256,29 @@ public class BadSegmentTests
         Assert.True(SegmentRules.IsChapterGrid(TenMinuteGrid), "Yellowjackets S1E1");
         Assert.True(SegmentRules.IsChapterGrid(Starts(95, 600, 600, 600, 600, 340)), "a cold open cut at its own mark");
         Assert.False(SegmentRules.IsChapterGrid(Starts(90, 600, 540, 700, 300)));
+        Assert.False(SegmentRules.IsChapterGrid(Starts(300, 302, 120, 60, 40)), "two alike and a tail is not a pattern");
         Assert.False(SegmentRules.IsChapterGrid(RealChapters));
         Assert.False(SegmentRules.IsChapterGrid([]));
+    }
+
+    /// <summary>
+    /// <i>Yellowjackets</i> S1E1–4 as JRDisk has them (2026-12-03): five ten-minute chapters, then the clock's remainder
+    /// in two or three short ones. The first version of the rule passed them (five alike in seven); 0.13.0's cleanup
+    /// removed their ten-minute intros only for being too long.
+    /// </summary>
+    [Theory]
+    [InlineData(new[] { 0, 601.8, 1202.3, 1806.4, 2402.5, 3003.2, 3296.8, 3377.7 })]
+    [InlineData(new[] { 0, 599.1, 1201.5, 1803.8, 2402.4, 3003.2, 3313.4, 3393.2 })]
+    [InlineData(new[] { 0, 600.6, 1202.7, 1807, 2401.9, 3003.7, 3368.8, 3414.9 })]
+    [InlineData(new[] { 0, 600.9, 1201.4, 1802.1, 2402.8, 3003.9, 3420.6, 3467.2 })]
+    public void AGridWithATailIsAGrid(double[] starts) => Assert.True(SegmentRules.IsChapterGrid(starts));
+
+    [Fact]
+    public void OnTheRealFilesNeitherIntroNorCreditsIsBelieved()
+    {
+        IReadOnlyList<double> pilot = [0, 601.8, 1202.3, 1806.4, 2402.5, 3003.2, 3296.8, 3377.7];
+        Assert.Equal("chapterGrid", SegmentRules.Fault("Intro", "learned", 601.8, 1202.3, pilot));
+        Assert.Equal("chapterGrid", SegmentRules.Fault("Outro", "learned", 3296.8, 3377.7, pilot));
     }
 
     [Theory]

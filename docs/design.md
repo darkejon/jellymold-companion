@@ -1323,7 +1323,11 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     every app in the house. The app is fixed on its side; the plugin holds what it already sent.
     - **The rule is the app's own** (`IntroDetector.isChapterGrid` and `maxLength`, 2026-12-02), in Core as
       `SegmentRules`, so the two agree: a file is a grid when its chapters, the last left out, number at least three and
-      three quarters sit within 10 s of their median. On a grid the chapter lengths say nothing, for the intro and the
+      three quarters sit within 10 s of their median. *Changed 2026-12-03, in the app and here line for line:* the run of
+      chapters at the end shorter than the interval (the upper median) by more than 10 s is set aside too, before the
+      count of three. The real *Yellowjackets* files end in two short chapters after five of ten minutes, five alike in
+      seven, so the first rule passed them; 0.13.0's cleanup on JRDisk removed their intros only as too long, and a
+      learned credits segment on them would have stood. On a grid the chapter lengths say nothing, for the intro and the
       credits alike (the last chapter, the grid's remainder, is steady too). A learned segment (`source` `learned`, all
       JellyMold has ever sent) is bad when it is an intro or credits on a grid file, or an intro over 180 s. Segments
       from any other source are not judged.
