@@ -284,3 +284,44 @@ missing-episode placeholders on a real server (none of the test servers has a pl
 | 3 | Add one episode | As before: *Season n, episode m*, with its title |
 | 4 | Add a season of a show whose files number it differently from TMDB (more episodes than TMDB lists) | No length: *Episodes 1 to 12 of season n*, never a wrong "all" |
 | 5 | Dashboard → Logs, after a notice | *told JellyMold apps about … (season n has m)*, and no warning about Jellyfin's TMDb client |
+
+## Learned segments that cannot be right, and seasons rated — 2026-12-02
+
+Checked: 394 unit tests (the rule with the app's own cases; a bad segment refusing only itself; the cleanup removing
+the bad ones once and nothing else; a season by id, by title found by its show and number, kept when not here, moved onto
+the library's copy, in the feed, counting nothing as watched; and the first sync's burst, 90 season ratings days old by id
+and by title in one batch, the latest of each winning).
+
+**The cleanup, on the Docker 10.10.7 server, as JRDisk will meet it.** With 0.12.0 still installed, six learned segments
+were sent and kept, and Jellyfin served four of them to every app: an intro and credits on each episode of *Clock Show*
+(`tools/make-test-media.sh`, a chapter every two minutes; Jellyfin's metadata renamed it *The 11 O'Clock Show*), a
+four-minute intro on a ten-minute film, a 30-second intro on a *Test Show* episode and a recap on *Clock Show*. Then the new
+build: half a minute after the start the log named the four bad ones (*the file is chaptered by the clock* three times,
+*longer than a title sequence runs* once) and *Checked the learned intros and credits of 4 items once: removed 4 from 3
+items*; Jellyfin's own segments for those items were gone too, the recap and the short intro kept in both. Restarted again,
+no cleanup line: it ran once.
+
+**The checks, on the Docker 10.10.7 server** (admin and viewer): `tools/segment-check.py --write` (a long intro and a
+grid's intro and credits refused, the grid's recap kept, a good one kept beside a refused one and reaching Jellyfin, deleted
+from both, a chapter-named long intro kept), `tools/review-check.py` (a season by id with its show and number, by title
+found by its show and number, a season nowhere here kept and deleted, the summary unchanged by rating),
+`tools/elsewhere-check.py` and `tools/live-check.py`, all passing. `live-check.py` needed two fixes for a server it had run on
+before (it read an earlier run's entry for the same film, and expected the viewer to have no history at all).
+**On the local 12.1 server** the cleanup ran once at start with nothing to remove (*Checked the learned intros and
+credits of 0 items once*), and `tools/review-check.py` (the season checks as above), `tools/segment-check.py` (a long intro
+refused, nothing kept) and `tools/elsewhere-check.py` all pass. Its own library has no chapters at all (Jellyfin's `Chapters`
+table is empty), so for the chapter-grid refusal, the one part read through a different Jellyfin interface on 12
+(`IChapterManager`), a temporary TV library holding only a copy of *Clock Show* was added (2026-12-03, with the
+maintainer's OK): Jellyfin 12 read both episodes' chapters (0, 120, 240, 360, 480 s), `tools/segment-check.py` saw a
+learned intro and credits on them refused as `chapterGrid`, and the library was removed again, leaving *Minecraft
+videos*, *Movies* and *TV Shows* as they were and no plugin warnings in the log.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | After JRDisk updates itself to 0.13.0 (and restarts): Dashboard → Logs, the log of that start | *Removed a learned Intro that cannot be right (the file is chaptered by the clock) from …* for *Yellowjackets* S1E1, 601–1202 s, a line for each other one, then *Checked the learned intros and credits of n items once: removed m* |
+| 2 | Play *Yellowjackets* S1E1 in Jellyfin's web client, past ten minutes | No *Skip Intro* at 10:01 |
+| 3 | Restart Jellyfin again; Dashboard → Logs | No *Checked the learned intros* line: it ran once |
+| 4 | In JellyMold, open a show's season and rate it from the rating sheet's *Season* tab | The tab is there; `/JellyMold/v1/Reviews` in a browser signed in as you shows it with `"Type": "Season"`, the show's name and the season's number |
+| 5 | Rate Specials the same way | Kept as season 0, *Specials* |
+| 6 | Look at JellyMold's statistics and the web stats page before and after rating a season | The same figures: a season rated is not a season watched |
+

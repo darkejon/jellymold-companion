@@ -3,6 +3,19 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## 0.13.0 — 2026-12-02 (builds 10.0.13.0 and 12.0.13.0)
+
+- **No more skipping ten minutes of a show.** JellyMold learns a show's title sequence as the chapter that runs the same
+  length every episode. A file chaptered by the clock (*Yellowjackets*, a chapter every ten minutes) has every chapter the
+  same length, so JellyMold took a whole ten-minute chapter for the intro and shared it here, and Jellyfin offered every
+  app in the house to skip it. The plugin now refuses a learned intro or credits on such a file, and a learned intro
+  longer than three minutes, by JellyMold's own rule; the rest of what an app sends is kept, and `POST /Segments` lists
+  what it refused. On first starting this release, it removes, once, any it already holds, has Jellyfin forget them
+  too, and names each one in the log. Every other skip segment stays.
+- **Seasons can be rated**, as well as films, episodes and whole shows: by JellyMold's rating sheet, by item or by
+  title from another server, found in this library by the show and the season's number (Specials included), never by
+  name. Rating a season counts nothing as watched. `/Info` lists `seasonReviews`.
+
 ## 0.12.0 — 2026-12-01 (builds 10.0.12.0 and 12.0.12.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.12.0

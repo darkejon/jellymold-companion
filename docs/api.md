@@ -34,9 +34,9 @@ across servers.
 | Field | |
 |---|---|
 | `Id` | Jellyfin item id |
-| `Type` | `Movie`, `Episode`, `Video`, `Audio` (a song), `AudioBook` |
+| `Type` | `Movie`, `Episode`, `Video`, `Audio` (a song), `AudioBook`; in a review only, also `Series` and `Season` |
 | `Name`, `OriginalTitle`, `ProductionYear`, `RuntimeSeconds` | |
-| `SeriesId`, `SeriesName`, `SeasonId`, `SeasonNumber`, `EpisodeNumber`, `EpisodeNumberEnd` | Episodes |
+| `SeriesId`, `SeriesName`, `SeasonId`, `SeasonNumber`, `EpisodeNumber`, `EpisodeNumberEnd` | Episodes; a season has `SeriesId`, `SeriesName` and `SeasonNumber` (0 is Specials) |
 | `AlbumId`, `AlbumName`, `Artists`, `AlbumArtists` | Music and audiobooks |
 | `ProviderIds`, `SeriesProviderIds` | As Jellyfin holds them: `{"Tmdb": "603", "Imdb": "tt0133093"}` |
 | `InLibrary`, `RemovedAt` | Whether it is still in the library; when it left |
@@ -102,6 +102,9 @@ Whether the plugin is here, and the rules it counts by.
            "Trakt": { "Installed": true, "Linked": true } }
 }
 ```
+
+**`seasonReviews`** (from release 0.13.0) is in `Features` where a season can be rated as well as a film, an episode
+or a series ([Reviews](#reviews-design-16-idea-17)), by its id or by title. Without it, a season is refused.
 
 **`reviewsByTitle`** and **`otherServerHistory`** (from release 0.11.0) are in `Features` where the plugin keeps a
 person's ratings of titles from anywhere and their history from other servers
@@ -373,13 +376,29 @@ calls on each:
 
 | | |
 |---|---|
-| `POST /Segments` | `{ "Segments": [{ "ItemId", "Kind": "Intro", "StartSeconds": 62, "EndSeconds": 121, "Source": "learned" }] }`. Kinds: `Intro`, `Outro`, `Recap`, `Preview`, `Commercial`; one of each per item. Answers `{ "Saved", "Published" }` |
+| `POST /Segments` | `{ "Segments": [{ "ItemId", "Kind": "Intro", "StartSeconds": 62, "EndSeconds": 121, "Source": "learned" }] }`. Kinds: `Intro`, `Outro`, `Recap`, `Preview`, `Commercial`; one of each per item. Answers `{ "Saved", "Published", "Refused": [{ "ItemId", "Kind", "StartSeconds", "EndSeconds", "Reason" }] }` |
 | `GET /Items/{itemId}/Segments` | The segments learned for an item |
 | `DELETE /Items/{itemId}/Segments?Kind=Intro` | Admin only. Jellyfin's copy goes too |
 
 Saved segments are published to Jellyfin through the plugin's segment provider, so **every app on the server** shows
 the Skip button (Jellyfin's own `GET /MediaSegments/{itemId}`). Jellyfin adds a provider's segments only to an item
 that has none from another provider yet — learned intros fill gaps, they do not override a chapter-name provider.
+
+**Learned guesses that cannot be right are refused** (from release 0.13.0), by JellyMold's own rule. A segment whose
+`Source` is `learned` is refused when:
+
+- it is an `Intro` or `Outro` and the item's own chapters are **a grid**: leaving out the last chapter (the remainder),
+  at least three of them, three quarters within 10 seconds of their median. Such a file is chaptered by the clock
+  (*Yellowjackets*, a mark every ten minutes), so a chapter the same length every episode says nothing about where the
+  titles or the credits are. `Reason: "chapterGrid"`.
+- it is an `Intro` longer than **180 seconds**. `Reason: "tooLong"`.
+
+A refused segment is left out and listed in `Refused`; **the rest of the batch is kept**. Anything malformed (an unknown
+kind, an item not here, times that do not run forwards within the item) still refuses the whole batch with **400**, as
+before. Segments from any other `Source`, or none, are not judged. *Release 0.12 and earlier kept every one.*
+
+On first starting 0.13.0, the plugin removes, once, the learned intros and credits already kept that the same rule
+refuses, has Jellyfin drop its copies of them, and logs each one (item, kind, start and end). Every other segment stays.
 
 ### Black bars (design §16 idea 11)
 
@@ -439,7 +458,7 @@ these sources only where the feature is listed.
 
 ### Reviews (design §16 idea 17)
 
-Each person's own ratings of films, episodes and series, with a few words if they like: private to them, kept on their
+Each person's own ratings of films, episodes, seasons and series, with a few words if they like: private to them, kept on their
 own server whatever device or app they use next, and in their export. Listed in `/Info`'s `Features` as `reviews`. Not
 the **Ratings** above, which are other sites'.
 
@@ -467,11 +486,15 @@ the **Ratings** above, which are other sites'.
   version to name and no 412, unlike `/Store`: each review has one author. **400** for a time more than ten minutes
   ahead of the server's clock, or before 1990.
 - **A `PUT` replaces the review whole**: send the words again to keep them. The same review sent twice is no change.
-- **What can be rated**: a film, an episode or a series as a whole, that the caller can see. A season, a song, a book or
-  a home video: **400**, saying why. An item that is not here, or that the caller cannot see: **404**, except one they
+- **What can be rated**: a film, an episode, a season or a series as a whole, that the caller can see. A song, a book
+  or a home video: **400**, saying why. *Seasons from release 0.13.0 (`seasonReviews`); before it, a season was a 400.* An item that is not here, or that the caller cannot see: **404**, except one they
   have already rated or watched, which can still be rated from what was kept of it after it has gone.
-- **`Item`** is what the item was (an `ItemRef` with `Type` `Movie`, `Episode` or `Series`), kept so a review reads
-  well after the item has gone; `InLibrary` is false and `RemovedAt` set then.
+- **`Item`** is what the item was (an `ItemRef` with `Type` `Movie`, `Episode`, `Season` or `Series`), kept so a
+  review reads well after the item has gone; `InLibrary` is false and `RemovedAt` set then. A season's has `Name`
+  ("Season 1", "Specials"), `SeriesId`, `SeriesName`, `SeasonNumber`, `ProviderIds` (its own, such as a TVDB season id)
+  and `SeriesProviderIds` (the show's).
+- **A season is never a viewing.** Rating one counts nothing as watched: not in `/Summary`, `/Films`, `/Series`, the
+  streaks or the stats page. It is in the export as a review.
 - **One review a title** (from release 0.11.0): a review is found by the title's provider ids, whichever copy of it, or
   server, it was rated on. `GET` of this library's copy finds a review the person made of the same title elsewhere
   (sent with `POST /Reviews`, [below](#a-persons-record-from-other-servers-design-7a)) or of an earlier copy, and the
@@ -503,14 +526,18 @@ app kept it): `Type`, `Name`, `ProductionYear`, `RuntimeSeconds`, `SeriesName`, 
 taken for one of this server's. The plugin decides which item here it is, in this order:
 
 1. **This library's copy**, where the person can see one with the same provider ids — a film or series by its own, an
-   episode by its own or by its series' and its season and episode numbers.
+   episode by its own or by its series' and its season and episode numbers, a season by its own or by its series' and
+   its number. Never by name alone.
 2. **The title as already kept here** for this person: a copy since gone from the library, or something an import or an
    earlier call named. Any one provider id in common is enough.
 3. Otherwise **a new title kept with what the app said** (`Origin: "OtherServer"`, `InLibrary: false`), as an import
    keeps media this library never had.
 
 A film or series needs a `Name`; one with no provider ids is known by its name and year. An episode needs its series (a
-name or provider ids) and its season and episode numbers, or provider ids of its own.
+name or provider ids) and its season and episode numbers, or provider ids of its own. A season (`Type: "Season"`, from
+release 0.13.0) needs its series (a name or provider ids) and its `SeasonNumber`, 0 for Specials, or provider ids of its
+own; its `ProviderIds` are the season's, never taken for the show's, and `SeriesProviderIds` are the show's. Its `Name`
+is shown as given, "Season 3" or "Specials" when left out. `SeriesId`, the other server's, is ignored.
 
 #### `POST /Reviews`
 
@@ -533,7 +560,7 @@ server now holds it (as `GET` gives it, a deletion's marker included; left out w
 | `Deleted` | The person's review of the title is deleted |
 | `Unchanged` | The same review was here already; or, for a deletion, there was none to delete |
 | `Older` | A newer rating or deletion of the title is here, and stays: `Review` is it |
-| `Rejected` | Not kept. `Reason`: `badItem` (the title says too little, or a `Type` this server does not know), `notRateable` (a season, a song, a book, a home video), `badRating` (not 1 to 10, or none), `tooLong` (the words), `inTheFuture` (more than ten minutes ahead), `tooOld` (before 1990) |
+| `Rejected` | Not kept. `Reason`: `badItem` (the title says too little, or a `Type` this server does not know), `notRateable` (a song, a book, a home video; a season before release 0.13.0), `badRating` (not 1 to 10, or none), `tooLong` (the words), `inTheFuture` (more than ten minutes ahead), `tooOld` (before 1990) |
 
 **400** for none or more than 200, or an API key.
 

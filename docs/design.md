@@ -120,7 +120,7 @@ leaves the library.
 | Column | |
 |---|---|
 | `item_id` | Jellyfin item id |
-| `kind` | `Movie`, `Episode`, `Video`, `Audio` (a music track), `AudioBook` — and `Series`, a series as a whole, kept only for a review of it (§16 idea 17) |
+| `kind` | `Movie`, `Episode`, `Video`, `Audio` (a music track), `AudioBook` — and `Series`, a series as a whole, and `Season` (from 0.13.0), kept only for a review of them (§16 idea 17) |
 | `name`, `original_title`, `production_year`, `premiere_date` | |
 | `runtime_ticks` | Running time as last known |
 | `series_id`, `series_name`, `season_id`, `season_name`, `season_number`, `episode_number`, `episode_number_end` | For episodes |
@@ -134,7 +134,7 @@ leaves the library.
 ### `media_keys`
 
 Every cross-server name an item answers to: `tmdb:603`, `imdb:tt0133093`, for an episode
-`tvdb-series:73244|s03e07`, and for a track its MusicBrainz id where there is one, otherwise artist, album
+`tvdb-series:73244|s03e07`, for a season `tvdb-series:73244|s03` and its own `tvdb-season:…`, and for a track its MusicBrainz id where there is one, otherwise artist, album
 and title together. Used to recognise the same media under a new item id (a re-rip, a re-added
 library), to match imports, and to never count a viewing twice. The app does its own merging from the
 provider ids each record carries, as it does today; these keys are the plugin's own.
@@ -202,7 +202,8 @@ already holds what the samples added up to. Retention is a setting; *forever* is
 `imports` — one row per import: source, user (or server-wide), when previewed, committed, undone, and what
 it added. `tombstones` — ids removed from the change feed by an undone import (§9.4). `meta` — the
 database's own identity (`db_id`, regenerated on a restore), the change counter, when it was created and by
-which plugin version.
+which plugin version, and when the one-off cleanup of bad learned segments ran (`bad_learned_segments_cleaned_at`,
+§19, 27).
 
 ### `other_servers` (added 2026-11-30, §7a)
 
@@ -1079,7 +1080,7 @@ is still to be asked.
 | 1 | **A per-person store for JellyMold's own data** — settings, quiz records, learned intros — so devices sync without iCloud (off while the app is on a free developer account), and households and future non-Apple apps get it too. | A versioned document per person per key, written with *only if it is still the version I read*. On a clash the server refuses and the app merges with the rules it already has (`PerItemStore.merging`, the quiz logs' unions) and tries again. **The merge rules stay in the app, in one place**; the server stores and arbitrates. | **M** |
 | 2 | **Quiz rounds for devices without Apple Intelligence** — rounds built on a capable device stored on the server, so the 14 Pro can play them. Scores shared across devices. A household leaderboard per programme. | Rounds are documents in idea 1's store, keyed by item: **S** on top of 1. The leaderboard is the first thing that shows one person's data to another, so it needs an opt-in per person: **M**. | **S** / **M** |
 | 3 | **Subtitles ready before they are needed** — extract text subtitle tracks at scan time so the first request is instant. | Jellyfin already does the right thing *late*: the first request for any embedded subtitle of a file extracts **all** of that file's subtitle tracks in one pass and keeps them for good (in its data folder, never cleaned). Nothing does it at scan time. So this is a scheduled task that triggers Jellyfin's own extraction for new items — no second copy. One cost to weigh: Jellyfin's pass takes picture-based (PGS) tracks too, which can be tens of megabytes each. | **S** |
-| 4 | **Intro and credits segments for every app** — publish skip segments from clearly named chapters and from intros JellyMold learns across a season. | 10.10 lets a plugin provide media segments. **Named chapters are already covered** by the *Chapter Segments Provider* on JRDisk (admin-editable patterns for intro, recap, preview, credits and commercials — though its default *commercial* pattern matches any chapter title containing "ad", like "Shadows", which is worth a look on JRDisk). The new part is the app's **learned** intros, posted to the plugin and published as segments, so the web client and TV apps get the Skip button too. Two limits in Jellyfin: providers are asked only by a scheduled task (every 12 hours), and **an item that already has segments from any provider is skipped** — so learned intros fill the gaps the chapter provider leaves, rather than correcting it. | **M** |
+| 4 | **Intro and credits segments for every app** — publish skip segments from clearly named chapters and from intros JellyMold learns across a season. | 10.10 lets a plugin provide media segments. **Named chapters are already covered** by the *Chapter Segments Provider* on JRDisk (admin-editable patterns for intro, recap, preview, credits and commercials — though its default *commercial* pattern matches any chapter title containing "ad", like "Shadows", which is worth a look on JRDisk). The new part is the app's **learned** intros, posted to the plugin and published as segments, so the web client and TV apps get the Skip button too. Two limits in Jellyfin: providers are asked only by a scheduled task (every 12 hours), and **an item that already has segments from any provider is skipped** — so learned intros fill the gaps the chapter provider leaves, rather than correcting it. **From 0.13.0 a learned intro or credits that cannot be right is refused** (a file chaptered by the clock, or an intro over three minutes), and the ones already kept were cleared once (§19, 27). | **M** |
 | 5 | **Chapter names made once, shared everywhere** — names the app gives unnamed chapters with Apple Intelligence, kept per item on the server. | A shared, per-item document (not per person). | **S** after 1 |
 | 6 | **Faster sign-in.** QR: the new device shows a QR code with the server address and Quick Connect code; a signed-in phone scans and approves. | **Needs no plugin.** Quick Connect's approval needs only the approver's own sign-in; the code is six digits and lives ten minutes. App-only work. *Approve from the dashboard* would need a page non-admins can open, which Jellyfin does not offer plugins — not recommended. | **S** (app) |
 | 7 | **Session diagnostics** — the event log, readable by the person and their admin: "why did this leave Continue Watching?" | Falls out of Part 1 (§6.1); an endpoint and, later, a screen. | **S** |
@@ -1092,7 +1093,7 @@ is still to be asked.
 | 14 | *(new, 2026-11-19)* **Subtitles that keep time in CarPlay and HomeView** — for players that fetch every address themselves and draw Apple's subtitles, not Jellyfin's: CarPlay, Apple's HomeView, an Apple TV under AirPlay. Jellyfin's subtitle pieces all open with `X-TIMESTAMP-MAP=MPEGTS:900000`, right for MPEG-TS video and ten seconds out for the fMP4 video Apple's players are sent, so every line shows about ten seconds late. Jellyfin's own fix (PR #17299) is in no release yet, and 10.10 will never get it. The app fixes it with a relay on the phone; the plugin does the same on the server, as a backup and one more reason to install it. | Jellyfin's own master playlist, asked for inside the same request and changed only in its addresses; the plugin's own subtitle playlists, in 6-second pieces with the timing line set by the video's container. Asked for by the app's session, to a contract it built against at the same time. | **S** |
 | 15 | *(new, 2026-11-22)* **The server's clock, for allowed hours** — Jellyfin keeps an account's access schedule (Parental control) in the server's local time and never says which zone that is; the plugin says, in `/Info`'s `Server.TimeZone`, so an app can warn before the hours end and say when they open again. Asked for by the app's session | One field, from `TimeZoneInfo.Local` (a Windows name converted to IANA), with the offset beside it | S |
 | 16 | *(new, 2026-11-27)* **New episodes, for JellyMold's notifications** — Seerr says only that a requested show is complete, never that an episode arrived, so the app's *Each episode* switch needs the server to say. The plugin tells JellyMold's notification relay about new episodes of the shows somebody on this server requested through Seerr and asked to hear about each episode of; the relay sends their phones a notification. Asked for by the app's session, to a contract it built the relay to the same day. | A listener on new episodes, batched per series; three calls to the relay; a setting, on by default. The first thing the plugin sends off the server without an admin entering a key. | **S** |
-| 17 | *(new, 2026-11-30)* **Each person's ratings and short reviews** — half stars out of five and a few words of their own, which JellyMold turns into images to share, kept on the person's own server: private to them, there whatever device or app they use next, and in their export. Stage 2 of the app's three: the device and iCloud first, then Companion, then Trakt through Jellyfin's Trakt plugin. With it, whether the person is linked to that Trakt plugin, which its own calls tell only admins. Asked for by the app's session. | A table, four calls, the latest rating winning by when it was made; the Trakt link read from the Trakt plugin's settings in memory. | S |
+| 17 | *(new, 2026-11-30; seasons from 0.13.0, §19, 28)* **Each person's ratings and short reviews** — half stars out of five and a few words of their own, which JellyMold turns into images to share, kept on the person's own server: private to them, there whatever device or app they use next, and in their export. Stage 2 of the app's three: the device and iCloud first, then Companion, then Trakt through Jellyfin's Trakt plugin. With it, whether the person is linked to that Trakt plugin, which its own calls tell only admins. Asked for by the app's session. | A table, four calls, the latest rating winning by when it was made; the Trakt link read from the Trakt plugin's settings in memory. | S |
 | 18 | *(new, 2026-11-30)* **A person's record from other servers** — reviews and history are the person's, not one server's: their app sends what they rate and watch elsewhere to the server it prefers, which keeps it, matched to its own copies, and counts it (§7a). Asked for by the app's session. | Two calls, a table of server names, and matching a title to the library by provider ids. | S |
 
 **Proposed order for Phase 3:** **1** (sync without iCloud, and the base for 2 and 5) → **10** (small, and it
@@ -1314,6 +1315,44 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
 
+### Decided 2026-12-02
+
+27. **Learned intros and credits that cannot be right (§16 idea 4)**, asked for by the app's session the same day.
+    *Yellowjackets* is chaptered every ten minutes, so JellyMold's rule (a chapter the same length every episode is the
+    title sequence) took S1E1's second chapter for the intro and published 601–1202 s here, which Jellyfin then gave
+    every app in the house. The app is fixed on its side; the plugin holds what it already sent.
+    - **The rule is the app's own** (`IntroDetector.isChapterGrid` and `maxLength`, 2026-12-02), in Core as
+      `SegmentRules`, so the two agree: a file is a grid when its chapters, the last left out, number at least three and
+      three quarters sit within 10 s of their median. On a grid the chapter lengths say nothing, for the intro and the
+      credits alike (the last chapter, the grid's remainder, is steady too). A learned segment (`source` `learned`, all
+      JellyMold has ever sent) is bad when it is an intro or credits on a grid file, or an intro over 180 s. Segments
+      from any other source are not judged.
+    - **Refused on `POST /Segments` from 0.13.0**, so an older app cannot put one back. **One bad segment refuses only
+      itself**, listed in `Refused` with its reason; the rest of the batch is kept, because a batch is a season's worth
+      and the good items in it should still get their Skip button. A malformed segment still refuses the batch, as
+      before.
+    - **Cleared once on upgrade**, in code rather than a migration: it needs each item's chapters from Jellyfin, and a
+      migration only adds (§10.2). Thirty seconds after the server starts, the learned intros and credits are judged by
+      the same rule, the bad ones deleted, Jellyfin's copies dropped (as the admin's `DELETE` does) and each removal
+      logged with the item, the kind and its times; `meta` records that it ran, so it never runs again. An item gone
+      from the library is judged on length alone. Every other segment, and all history, is left alone. JRDisk, which
+      holds the real one, cleans itself when it updates.
+    - Checked with `tools/segment-check.py`; `tools/make-test-media.sh` makes *Clock Show*, chaptered every two
+      minutes, for it.
+
+28. **Seasons rated (§16 idea 17)**, asked for by the app's session the same day: its rating sheet has Episode,
+    Season and Show tabs, and shows Season only where `/Info` lists `seasonReviews`.
+    - **A season is a kind of its own** (`Season`), kept in `media` only for a review, as a series as a whole is. Its
+      keys are its series and its number (`tvdb-series:73244|s03`, Specials `s00`) and its own ids
+      (`tvdb-season:…`): a season's own provider ids are never taken for the show's, since TVDB numbers seasons and
+      series from different counters.
+    - **By id** as other items, through Jellyfin's own check that the person can see it. **By title**, found in the
+      library by its own ids or by its series' ids and its number, never by name; else kept as a title from elsewhere.
+      One review a season, moved onto the library's copy when next rated, as §7a does for the rest.
+    - **Never a viewing**: nothing reads a review as watching. Stats are built from `viewings`, which a review never
+      writes; the export lists it as a review. Companion sends no ratings anywhere, so nothing to keep seasons from
+      Trakt here: the app sends Trakt ratings itself, and its own session decides about seasons.
+
 ### Decided 2026-12-01
 
 26. **Each season's length in the new-episodes notice (§16 idea 16)**, asked for by the app's session the same day.
@@ -1407,7 +1446,8 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
       only clash is one person's two devices, where the later act should stand. A device's clock may be ten minutes
       ahead at most. A deletion is timed the same way.
     - **What can be rated**: films, episodes and series as a whole, that the person can see (Jellyfin's own check,
-      `GetItemById(id, userId)`). Not seasons (the app rates none), music, books or home videos. An item gone from the
+      `GetItemById(id, userId)`). Not seasons (the app rated none then; seasons from 0.13.0, 28), music, books or home
+      videos. An item gone from the
       library can still be rated by whoever rated or watched it, from what was kept; anyone else gets the 404 an id
       that never existed gets, so an id tells nobody what another person watched.
     - **What the item was** goes in `media`, as for history, so a review shows its title, show and numbers after the
