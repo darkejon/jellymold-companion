@@ -27,6 +27,17 @@ public static class TmdbSeries
     public static async Task<(IReadOnlyDictionary<int, int> Lengths, string? Unknown)> LengthsAsync(
         object client, int tmdbId, string? language, string? countryCode, CancellationToken token)
     {
+        var (show, unknown) = await ShowAsync(client, tmdbId, language, countryCode, token).ConfigureAwait(false);
+        return unknown is not null ? (Empty, unknown) : show is null ? (Empty, null) : Read(show);
+    }
+
+    /// <summary>
+    /// The series as the client gives it (TMDbLib's <c>TvShow</c>); null when TMDB does not know it.
+    /// <paramref name="Unknown"/> says why when the client is not of a shape this knows. A failure to reach TMDB is thrown.
+    /// </summary>
+    public static async Task<(object? Show, string? Unknown)> ShowAsync(
+        object client, int tmdbId, string? language, string? countryCode, CancellationToken token)
+    {
         var images = ImageLanguages(client.GetType(), language, countryCode);
         var method = client.GetType().GetMethods(BindingFlags.Public | BindingFlags.Instance)
             .Where(m => m.Name == "GetSeriesAsync" && typeof(Task).IsAssignableFrom(m.ReturnType))
@@ -34,17 +45,59 @@ public static class TmdbSeries
             .FirstOrDefault(m => m.Arguments is not null);
         if (method.Method is null)
         {
-            return (Empty, "no GetSeriesAsync it knows how to call");
+            return (null, "no GetSeriesAsync it knows how to call");
         }
 
         if (method.Method.Invoke(client, method.Arguments) is not Task task)
         {
-            return (Empty, "GetSeriesAsync answered no task");
+            return (null, "GetSeriesAsync answered no task");
         }
 
         await task.ConfigureAwait(false);
-        var show = task.GetType().GetProperty("Result")?.GetValue(task);
-        return show is null ? (Empty, null) : Read(show);
+        return (task.GetType().GetProperty("Result")?.GetValue(task), null);
+    }
+
+    /// <summary>
+    /// A TMDbLib <c>TvShow</c>'s seasons for <c>GET /Titles/Series/{tmdbId}/Seasons</c>, as TMDB lists them, specials
+    /// too: <c>Seasons</c>, each with <c>SeasonNumber</c>, and <c>Name</c>, <c>AirDate</c> and <c>EpisodeCount</c> where
+    /// it has them. <paramref name="Unknown"/> says why when the answer is not of a shape this knows.
+    /// </summary>
+    public static (IReadOnlyList<global::JellyMoldCompanion.Lookup.TitleSeason> Seasons, string? Unknown) Seasons(object show)
+    {
+        if (show.GetType().GetProperty("Seasons") is not { } property)
+        {
+            return ([], "no Seasons on its answer");
+        }
+
+        if (property.GetValue(show) is not IEnumerable seasons)
+        {
+            return ([], null);
+        }
+
+        var list = new List<global::JellyMoldCompanion.Lookup.TitleSeason>();
+        foreach (var season in seasons)
+        {
+            if (season is null)
+            {
+                continue;
+            }
+
+            var type = season.GetType();
+            if (type.GetProperty("SeasonNumber")?.GetValue(season) is not int number)
+            {
+                return ([], "a season without SeasonNumber");
+            }
+
+            list.Add(new global::JellyMoldCompanion.Lookup.TitleSeason
+            {
+                SeasonNumber = number,
+                Name = type.GetProperty("Name")?.GetValue(season) as string,
+                PremiereDate = type.GetProperty("AirDate")?.GetValue(season) as DateTime?,
+                EpisodeCount = type.GetProperty("EpisodeCount")?.GetValue(season) as int?,
+            });
+        }
+
+        return (list, null);
     }
 
     /// <summary>

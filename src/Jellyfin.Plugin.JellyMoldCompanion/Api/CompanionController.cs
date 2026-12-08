@@ -34,12 +34,14 @@ public sealed class CompanionController : CompanionControllerBase
     private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.RatingsFetcher _ratings;
     private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.UpdateRestarter _updates;
     private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.TraktLink _trakt;
+    private readonly global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.TitleLookup _titles;
 
     public CompanionController(CompanionService companion, Imports.ImportService imports,
         global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.PictureCropMeasurer measurer,
         global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.RatingsFetcher ratings,
         global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.UpdateRestarter updates,
-        global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.TraktLink trakt)
+        global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.TraktLink trakt,
+        global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.TitleLookup titles)
     {
         _companion = companion;
         _imports = imports;
@@ -47,6 +49,7 @@ public sealed class CompanionController : CompanionControllerBase
         _ratings = ratings;
         _updates = updates;
         _trakt = trakt;
+        _titles = titles;
     }
 
     // — Discovery (§9.2) —
@@ -82,7 +85,10 @@ public sealed class CompanionController : CompanionControllerBase
             }.Concat(_ratings.Offering ? ["ratings"] : Array.Empty<string>())
                 // "episodeNotifications" while the plugin tells JellyMold apps about new episodes (§16 idea 16): the app
                 // offers its "Each episode" switch only where it is listed.
-                .Concat(global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.EpisodeNotifier.On ? ["episodeNotifications"] : Array.Empty<string>()),
+                .Concat(global::Jellyfin.Plugin.JellyMoldCompanion.Jellyfin.EpisodeNotifier.On ? ["episodeNotifications"] : Array.Empty<string>())
+                // "titleSearch" where the server's TMDb provider can be asked: films and shows outside the library, for
+                // rating something watched elsewhere (/Titles/Search, /Titles/Series/{tmdbId}/Seasons).
+                .Concat(_titles.Offering ? ["titleSearch"] : Array.Empty<string>()),
             Server = new
             {
                 Version = typeof(MediaBrowser.Controller.IServerApplicationHost).Assembly.GetName().Version?.ToString(3),

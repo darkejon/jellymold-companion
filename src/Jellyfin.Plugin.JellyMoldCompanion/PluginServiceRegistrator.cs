@@ -43,6 +43,9 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         // Whether Jellyfin's Trakt plugin is here, and who is linked to it, for /Info (reviews sent on to Trakt).
         serviceCollection.AddSingleton<TraktLink>();
 
+        // Films and shows outside the library, through the server's own TMDb provider, for rating them (/Titles).
+        serviceCollection.AddSingleton<TitleLookup>();
+
         // Restarting Jellyfin, in quiet hours, to finish the plugin's own update.
         serviceCollection.AddSingleton<UpdateRestarter>();
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<UpdateRestarter>());

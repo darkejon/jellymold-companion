@@ -335,3 +335,26 @@ is made in both.
 | 5 | Rate Specials the same way | Kept as season 0, *Specials* |
 | 6 | Look at JellyMold's statistics and the web stats page before and after rating a season | The same figures: a season rated is not a season watched |
 
+## Titles outside the library — 2026-12-08
+
+Films and shows the server does not have, found on TMDB through the server's own TMDb provider, so JellyMold can offer a
+title watched elsewhere for rating without Seerr (design §19, decision 29). Not released yet: 0.14.0 is provisional.
+
+Checked: unit tests for the term, types and limit, the order (interleaved, an exact name first), each title once, results
+without a TMDb id left out, dates turned back into the day TMDB gave, a failure of either kind a failure of the whole
+search, and seasons numbered from 1 without specials. On the Docker 10.10.7 server as `viewer` (no admin rights) and on the
+local 12.1 server as `claude` (it has no ordinary account), by hand: `/Info` lists `titleSearch`; *farscape* answers the
+show first; *the matrix* with `Types=Movie` films only; *Game of Thrones* (TMDb 1399) eight seasons, the last of six
+episodes; a one-letter term and `Types=Episode` 400; an unknown show 404. On the 12.1 server, whose clock is Eastern, Jellyfin's
+own *Identify* search dates *Farscape* `1999-03-19T05:00:00Z` and the plugin `1999-03-19T00:00:00Z`, the day TMDB gives.
+With TMDB blocked inside the 10.10.7 container (its `/etc/hosts`, then a restart, which also undid it), both endpoints
+answered 503 and the log said *HttpRequestException*. Not tried on 12.1, which would mean cutting the Mac off.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | In JellyMold, signed in to a server with this build and **no Seerr connected**, rate a film you watched elsewhere: search for it by name | The film is found, with its poster and year |
+| 2 | The same for a show, then pick a season to rate | The show's seasons, numbered from 1 with no *Specials*, each with its episode count |
+| 3 | The same, signed in as someone who is not an admin | The same results |
+| 4 | On a server whose clock is east of Greenwich, if one is to hand, search for a film TMDB dates 1 January | The year and date the film's TMDB page gives, not the day before |
+| 5 | With the server cut off from the internet (unplug it, or a firewall rule), search again for something not searched in the last hour | JellyMold says the search could not be made, not that nothing was found |
+

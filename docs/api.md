@@ -103,6 +103,13 @@ Whether the plugin is here, and the rules it counts by.
 }
 ```
 
+**`titleSearch`** (from release 0.14.0 — *provisional: the number is the next release's, not yet set*) is in
+`Features` where the plugin can find films and shows outside the library through the server's own TMDb provider
+([Titles outside the library](#titles-outside-the-library-decided-2026-12-08)): `GET /Titles/Search` and
+`GET /Titles/Series/{tmdbId}/Seasons`. Both builds have it. It is left out only where Jellyfin's TMDb provider cannot be
+found, which an ordinary server never is; the server log says why. Without it, an app finds titles elsewhere (Seerr) or
+not at all.
+
 **`seasonReviews`** (from release 0.13.0) is in `Features` where a season can be rated as well as a film, an episode
 or a series ([Reviews](#reviews-design-16-idea-17)), by its id or by title. Without it, a season is refused.
 
@@ -610,6 +617,59 @@ the entry (its `HistoryEntry.Id`), and `Removed` how many of `Removed` were here
 | `Unchanged` | Sent before, just so |
 | `Duplicate` | Kept, not counted: this server already has that viewing |
 | `Rejected` | Not kept. `Reason`: `badId` (none, or over 100 characters), `badKind`, `badStatus`, `badItem` (the title says too little), `notRecorded` (this server does not record this person, or this kind of media), `inTheFuture`, `badTimes` (started after its last activity), `implausibleSeconds` (negative, or more than 30 days) |
+
+### Titles outside the library (decided 2026-12-08)
+
+Films and shows the server does not have, found on TMDB, so a person can rate something they watched elsewhere
+(`POST /Reviews` takes it by its `ProviderIds`) without Seerr and without a TMDB key in the app. The search goes through
+the server's own TMDb metadata provider, the one Jellyfin's *Identify* uses, with the server's key (Jellyfin's own, or
+the admin's in the TMDb plugin's settings), in the server's preferred metadata language. It works even where a library
+has TMDb turned off. Any signed-in person may search; no admin rights. Nothing is kept. Listed in `/Info`'s `Features`
+as `titleSearch` (from release 0.14.0, provisional).
+
+| | |
+|---|---|
+| `GET /Titles/Search?Term=the%20matrix&Types=Movie,Series&Limit=20` | Films and shows whose names match `Term` |
+| `GET /Titles/Series/{tmdbId}/Seasons` | A show's seasons, for rating one: `tmdbId` is a `Series` result's `ProviderIds.Tmdb` |
+
+```json
+{ "Items": [
+    { "Type": "Series", "Name": "Farscape", "ProductionYear": 1999, "PremiereDate": "1999-03-19T00:00:00.0000000Z",
+      "ProviderIds": { "Tmdb": "4271" },
+      "ImageUrl": "https://image.tmdb.org/t/p/original/fCJx7cCXKOEkmCVIIyP8qk0Pb7Y.jpg",
+      "Overview": "A freak accident during an experimental space mission catapults Astronaut John Crichton…" } ] }
+```
+
+- **`Term`** is required: trimmed, then 2 to 200 characters as a person counts them. **400** otherwise, `Detail` saying
+  why. **`Types`** is `Movie`, `Series` or both, comma-separated; both when left out; **400** for anything else.
+  **`Limit`** is 20 when left out, and held to 1 to 50 (a larger number gives 50; no 400).
+- **Every result has `ProviderIds.Tmdb`**; a result TMDB gives without one is left out. Usually it is the only id: TMDB's
+  search answers no others. A film and a show may share a TMDb number; `Type` tells them apart.
+- **`Type`**, **`Name`** and **`ProviderIds`** are always there. **`ProductionYear`**, **`PremiereDate`** (the
+  release or first-air date: a day, at midnight UTC), **`ImageUrl`** (the poster, on TMDB's image server, at the size
+  Jellyfin asks for) and **`Overview`** are left out when TMDB has none.
+- **Order.** Films and shows are searched at the same time. Each list is in TMDB's own order (its relevance), and the
+  two are interleaved rank by rank, a film before a show at the same rank: film 1, show 1, film 2, show 2… Then any
+  title whose name is the term itself, ignoring case, accents, spaces and punctuation, is moved to the front, in that
+  same order among them. So *farscape* answers the show *Farscape* first, and the documentary film after it.
+- **503**, with `Detail`, when TMDB could not be asked: unreachable, too slow (15 seconds), its key refused, or this
+  server's TMDb provider not found. The answer is never half of one: if either kind fails, the whole search is a 503.
+  Say the search could not be made, rather than that nothing was found; an empty `Items` means TMDB found nothing.
+- Jellyfin keeps TMDB's answers an hour, so a repeated search is quick.
+
+```json
+{ "Items": [ { "SeasonNumber": 1, "Name": "Season 1", "PremiereDate": "2011-04-17T00:00:00.0000000Z", "EpisodeCount": 10 },
+             { "SeasonNumber": 2, "Name": "Season 2", "PremiereDate": "2012-04-01T00:00:00.0000000Z", "EpisodeCount": 10 } ] }
+```
+
+- **Seasons** are TMDB's, numbered in its aired order, from 1, in order; **specials (season 0) are left out**. `Name`
+  is TMDB's, in the server's metadata language; `PremiereDate` the day the season first aired, at midnight UTC;
+  `EpisodeCount` how many episodes TMDB lists for it. Each is left out when TMDB has none (a season announced and not
+  yet listed has no `EpisodeCount`). A show TMDB lists with no seasons answers an empty `Items`.
+- **404** when TMDB has no show by that id; **400** when the id is not a whole number from 1; **503** when TMDB could
+  not be asked, as for the search.
+- To rate a season, send `POST /Reviews` with `{ "Type": "Season", "SeriesName": …, "SeasonNumber": …,
+  "SeriesProviderIds": { "Tmdb": "1399" } }` ([above](#a-persons-record-from-other-servers-design-7a)).
 
 ### Subtitles that keep time, for CarPlay and HomeView (design §16 idea 14)
 

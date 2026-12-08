@@ -711,6 +711,7 @@ the repository during Phase 1 — it is what the app integration is built from.
 | `GET /Export?Format=json\|csv` | The caller's whole history, and their reviews. Admins may pass `UserId` or `All`. |
 | `GET`, `PUT`, `DELETE /Items/{itemId}/Review` · `GET /Reviews?Since` | A person's own ratings and short reviews (§16 idea 17), and a change feed of them. |
 | `POST /Reviews` · `POST /History/OtherServers` | Ratings of titles from anywhere, and a person's history from other servers (§7a). |
+| `GET /Titles/Search?Term&Types&Limit` · `GET /Titles/Series/{tmdbId}/Seasons` | Films and shows outside the library, and a show's seasons, from TMDB through the server's own TMDb provider, for rating something watched elsewhere (§19, decision 29). |
 | `GET /Imports` · `POST /Imports/{source}/Preview` · `POST /Imports/{id}/Commit` · `POST /Imports/{id}/Undo` | §8. |
 | `GET /Admin/Status` · `POST /Admin/Backups` · `POST /Admin/Restore` | Admin: database size and health, back up now, restore. |
 
@@ -1314,6 +1315,33 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     quiz leaderboard (§16 idea 2), an opt-in per person, off until they say so, in a table of its own, and a read of
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
+
+### Decided 2026-12-08
+
+29. **Titles outside the library, through the server's own TMDb provider**, asked for by the app's session to a
+    contract it built against at the same time (`docs/api.md`, *Titles outside the library*). JellyMold lets a person
+    rate a film or show they watched elsewhere, and until now found such titles only through Seerr. The maintainer's
+    call: the plugin offers the search, through the TMDb metadata provider Jellyfin itself uses for *Identify*, so an
+    app needs no Seerr and no TMDB key. `/Info` lists `titleSearch` (release 0.14.0, provisional).
+    - **Any signed-in person**, no admin rights: it reads nothing of the server's and keeps nothing. The server's own
+      key and metadata language are used, and Jellyfin's hour-long cache answers a repeat, so a household searching the
+      same title costs TMDB one request.
+    - **Jellyfin's own TMDb search providers, asked directly**, not through `IProviderManager.GetRemoteSearchResults`
+      (which the contract first named): that call logs a provider's failure and answers an empty list, so "TMDB could
+      not be reached" would read as "nothing found", and the contract asks for a 503. The providers are Jellyfin's own
+      instances, found as `GetRemoteSearchResults` finds them for a title in no library, disabled ones included on 12
+      (`GetMetadataProviders(…, includeDisabled: true)`, so a library with TMDb turned off does not matter). 10.10 has
+      no such overload; there TMDb is found unless it is turned off server-wide, and `titleSearch` is left out if not.
+    - **Films and shows searched at the same time; one failure is a 503 for the whole search**, never half an answer.
+      Each list in TMDB's order, interleaved rank by rank (film first), and a title named exactly as searched moved to
+      the front, so *farscape* gives the show before the documentary.
+    - **Seasons from the show itself**, `TmdbClientManager.GetSeriesAsync` by reflection as the new-episodes notice
+      already reads it (decision 26): one request gives every season's number, name, air date and episode count. Asking
+      the season provider once per season number until a miss, the other route considered, costs a request a season and
+      stops early at a gap in the numbering.
+    - **Dates as the day TMDB gave.** Jellyfin's provider reads TMDB's bare date as the server's local midnight and
+      converts it to UTC, which moves it to the day before on a server east of Greenwich (a 1 January film gets the year
+      before). The plugin turns it back into the server's own time and answers the day at midnight UTC.
 
 ### Decided 2026-12-02
 
