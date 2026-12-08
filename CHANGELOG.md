@@ -3,7 +3,9 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
-## Unreleased
+## 0.14.0 — 2026-12-08 (builds 10.0.14.0 and 12.0.14.0)
+
+https://github.com/darkejon/jellymold-companion/releases/tag/v0.14.0
 
 - **A film is no longer counted twice when the player closes at its end.** A report of a finished film at its very
   last second, with nothing played, could become a second viewing completed on the spot, crediting the whole running
