@@ -48,6 +48,15 @@ public static class Completion
     }
 
     /// <summary>
+    /// Whether a play began already past the completion point (2026-12-08): an app reporting a finished film once more
+    /// at its very end — the player closing after the credits — rather than anybody playing to the end. Such a play is
+    /// complete by position without having *reached* that position, so it earns no viewing of its own; seeking there
+    /// from earlier in the same play still does. Music is judged by time heard, so never.
+    /// </summary>
+    public static bool StartsPastCompletion(MediaKind kind, long? runtimeTicks, long startTicks, CountingRules rules) =>
+        kind != MediaKind.Audio && runtimeTicks is > 0 && IsComplete(kind, runtimeTicks, startTicks, 0, rules);
+
+    /// <summary>
     /// Credited time (decided 2026-10-30): the full running time when the viewing reached its completion point by
     /// playing; otherwise only the time actually watched, never more than the running time. A tick counts as
     /// watched and adds no time. Music has two marks: it *counts* at half or four minutes, but is credited in full

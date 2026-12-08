@@ -527,3 +527,100 @@ public class MusicAndBookTests
         Assert.Equal(3600, viewing.Credited, 1);
     }
 }
+
+/// <summary>
+/// A play that opens already at the end of something just finished — the player closing after the credits reports the
+/// film once more at its last second — is not a second viewing (2026-12-08: Better Man read as watched twice).
+/// </summary>
+public class EchoAtTheEndTests
+{
+    [Fact]
+    public void AReportAtTheEndOfAFilmJustFinishedIsNotASecondViewing()
+    {
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 136);
+        var t = Harness.Tuesday;
+        h.Start(film, t, 0);
+        t = h.Play(film, t, 0, 136 * 60);
+        h.Stop(film, t, 136 * 60);
+
+        // Seven minutes later, the app reports the film again at its very end, and stops at once.
+        var echo = t.Minutes(7);
+        h.Start(film, echo, 136 * 60);
+        h.Stop(film, echo.Seconds(0.2), 136 * 60);
+
+        var only = Assert.Single(h.Viewings());
+        Assert.Equal("completed", only.Status);
+        Assert.Equal(136 * 60, only.Credited, 1);
+    }
+
+    [Fact]
+    public void OpeningAFinishedFilmAtItsEndADayLaterIsNotAViewing()
+    {
+        // Past the trailing rule's window, so nothing joins it: on its own merits, a play that starts at the end and
+        // plays nothing has not reached the end, and earns no viewing.
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 120);
+        var t = Harness.Tuesday;
+        h.Start(film, t, 0);
+        t = h.Play(film, t, 0, 120 * 60);
+        h.Stop(film, t, 120 * 60);
+
+        var nextDay = t.AddDays(1);
+        h.Start(film, nextDay, 120 * 60);
+        h.Stop(film, nextDay.Seconds(1), 120 * 60);
+
+        Assert.Single(h.Viewings());
+    }
+
+    [Fact]
+    public void ATickArrivingWithAnEchoAddsNoViewing()
+    {
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 120);
+        var t = Harness.Tuesday;
+        h.Start(film, t, 0);
+        t = h.Play(film, t, 0, 120 * 60);
+        h.Stop(film, t, 120 * 60);
+
+        var nextDay = t.AddDays(1);
+        h.Start(film, nextDay, 120 * 60);
+        h.Marked(film, nextDay.Seconds(0.5), played: true);
+        h.Stop(film, nextDay.Seconds(1), 120 * 60);
+
+        Assert.Single(h.Viewings());
+    }
+
+    [Fact]
+    public void SeekingToTheEndWithinAPlayStillCompletesIt()
+    {
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 100);
+        var t = Harness.Tuesday;
+        h.Start(film, t, 0);
+        t = h.Play(film, t, 0, 60);
+        h.Progress(film, t.Seconds(1), 99 * 60);
+        h.Stop(film, t.Seconds(2), 99 * 60);
+
+        var viewing = Assert.Single(h.Viewings());
+        Assert.Equal("completed", viewing.Status);
+    }
+
+    [Fact]
+    public void ARewatchFromTheStartIsASecondViewing()
+    {
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 90);
+        var t = Harness.Tuesday;
+        h.Start(film, t, 0);
+        t = h.Play(film, t, 0, 90 * 60);
+        h.Stop(film, t, 90 * 60);
+
+        var again = t.Minutes(30);
+        h.Start(film, again, 0);
+        again = h.Play(film, again, 0, 90 * 60);
+        h.Stop(film, again, 90 * 60);
+
+        Assert.Equal(2, h.Viewings().Count(v => v.Status == "completed"));
+    }
+}

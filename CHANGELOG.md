@@ -5,6 +5,15 @@ build for Jellyfin 12 (design §13a). Both come from the same release.
 
 ## Unreleased
 
+- **A film is no longer counted twice when the player closes at its end.** A report of a finished film at its very
+  last second, with nothing played, could become a second viewing completed on the spot, crediting the whole running
+  time again: *Better Man* read as watched twice and twice its length. A play that starts past the completion point
+  now earns no viewing of its own, and a "watched" tick that comes with it adds nothing where the film is already
+  finished. Seeking to the end of a film still completes it. Viewings already recorded this way are left in place;
+  JellyMold no longer counts them.
+- **Titles outside the library, for apps with no Seerr.** `GET /JellyMold/v1/Titles/Search` and
+  `GET /JellyMold/v1/Titles/Series/{tmdbId}/Seasons` search TMDb through the server's own provider, for any signed-in
+  person. `/Info` lists `titleSearch`.
 - **A file chaptered by the clock is recognised when its last few chapters are short.** The real *Yellowjackets* files
   end in two short chapters after five of ten minutes, which the first version of the rule did not count as a grid:
   0.13.0 still removed their ten-minute intros, as too long, but would have kept learned credits on them. The short

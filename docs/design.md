@@ -393,6 +393,9 @@ music, where a skipped song is the norm) that does not complete anything:
 - otherwise is **kept as an uncounted session** — no viewing is created. The seconds are on record; they
   simply do not make "I watched it". Browsing a film's opening to see what it looks like is not a viewing.
 
+A short play "completes" something only by **reaching** the completion point: one that *starts* past it (the end of a
+finished film reported once more as the player closes) is not complete on its own account (decision 30).
+
 ### 5.6 Worked example
 
 A 44-minute episode.
@@ -1342,6 +1345,20 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     - **Dates as the day TMDB gave.** Jellyfin's provider reads TMDB's bare date as the server's local midnight and
       converts it to UTC, which moves it to the day before on a server east of Greenwich (a 1 January film gets the year
       before). The plugin turns it back into the server's own time and answers the day at midnight UTC.
+
+30. **A play that starts past the end earns no viewing of its own** (reported by the maintainer: *Better Man* and *Sol
+    Levante* each read as watched twice in JellyMold, each seen once). The cached history showed, a fraction of a
+    second after the real viewing's last activity, a second "viewing" that played for 0.15 seconds, played nothing
+    (`ActualSeconds` 0), started at the end and was completed *by position*, crediting the full running time a second
+    time. It is the end of a finished play reported once more (the player closing after the credits); how it slipped
+    past §5.4's trailing join is not known from the app's copy alone. Two guards that do not depend on the path:
+    - **Completion by position needs a play that got there** (§5.5): a session that *started* past the completion point
+      is complete without having reached it, so it earns no viewing on that ground (`Completion.StartsPastCompletion`).
+      Seeking to the end within a play still completes it; music, judged by time heard, is untouched.
+    - **A tick that comes with such an echo adds nothing** where the thing already has a finished viewing (the event
+      log says `echo-mark-ignored`), rather than adopting the echo as "a short play the tick vouches for".
+    Viewings already recorded this way stay in the database; JellyMold leaves them out when it counts (a finished viewing
+    that played under a second and began within seconds of another viewing of the same thing).
 
 ### Decided 2026-12-02
 

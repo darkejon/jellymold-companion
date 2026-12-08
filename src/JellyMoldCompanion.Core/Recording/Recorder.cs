@@ -650,8 +650,12 @@ public sealed class Recorder
         var s = session.Record;
         if (session.Viewing is null)
         {
-            var earned = s.ActualSeconds >= Rules.MinimumFor(s.Kind).TotalSeconds ||
-                         Completion.IsComplete(s.Kind, s.RuntimeTicks, s.FurthestTicks, s.ActualSeconds, Rules);
+            // Complete by position counts only for a play that got there: one that *started* past the completion
+            // point is an echo of the end of a play already finished, and became a second "viewing" of it with the
+            // full running time credited again (seen 2026-12-08: Better Man and Sol Levante, each read as watched twice).
+            var reachedTheEnd = Completion.IsComplete(s.Kind, s.RuntimeTicks, s.FurthestTicks, s.ActualSeconds, Rules) &&
+                                !Completion.StartsPastCompletion(s.Kind, s.RuntimeTicks, s.StartTicks, Rules);
+            var earned = s.ActualSeconds >= Rules.MinimumFor(s.Kind).TotalSeconds || reachedTheEnd;
             if (!earned)
             {
                 return;
@@ -785,7 +789,19 @@ public sealed class Recorder
         var keys = MediaKeys.For(item);
         var open = _open.Values.FirstOrDefault(s => s.Record.UserId == userId &&
                                                     (s.Record.ItemId == item.ItemId || s.Keys.Intersect(keys).Any()));
-        if (open is not null)
+        // A play that opened past the end and has played nothing (2026-12-08) is the end of something already
+        // finished being reported again, and a tick that comes with it is the app or Jellyfin confirming that end, not
+        // a new watch: where that thing has a finished viewing already, the tick adds nothing.
+        var recent = _store.LatestSessionFor(userId, item.ItemId, keys);
+        var echo = IsEcho(open?.Record, rules) || (open is null && IsEcho(recent, rules) &&
+                                                   at - Max(recent!.EndedAt ?? recent.LastSeenAt, recent.ReceivedAt) <= rules.MarkConfirmWindow);
+        if (echo && _store.LatestViewing(userId, item.ItemId, keys) is { IsCompleted: true })
+        {
+            _store.InsertEvent(at, "echo-mark-ignored", userId, item.ItemId, open?.Record.SessionId ?? recent?.SessionId);
+            return;
+        }
+
+        if (open is not null && !echo)
         {
             if (open.Viewing is null)
             {
@@ -798,8 +814,7 @@ public sealed class Recorder
             return;
         }
 
-        var recent = _store.LatestSessionFor(userId, item.ItemId, keys);
-        if (recent is not null)
+        if (recent is not null && !echo)
         {
             var heard = Max(recent.EndedAt ?? recent.LastSeenAt, recent.ReceivedAt);
             if (at - heard <= rules.MarkConfirmWindow)
@@ -858,6 +873,13 @@ public sealed class Recorder
         _store.SaveViewing(marked);
         _store.InsertEvent(at, "marked-played", userId, item.ItemId, detail: new { viewing = marked.ViewingId });
     }
+
+    /// <summary>A play with no viewing that began past the completion point and played less than earns one: an echo
+    /// of the end of something already finished (<see cref="Completion.StartsPastCompletion"/>).</summary>
+    private static bool IsEcho(SessionRecord? session, CountingRules rules) =>
+        session is { ViewingId: null } &&
+        Completion.StartsPastCompletion(session.Kind, session.RuntimeTicks, session.StartTicks, rules) &&
+        session.ActualSeconds < rules.MinimumFor(session.Kind).TotalSeconds;
 
     private void CompleteByMark(ViewingRecord viewing, DateTimeOffset at, Guid sessionId)
     {
