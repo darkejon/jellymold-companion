@@ -518,8 +518,11 @@ the **Ratings** above, which are other sites'.
   it is trimmed; empty is none. At most `/Info`'s **`Reviews.TextCharacters`** characters as a person counts them (an
   emoji with a skin tone is one, as Swift's `String.count` has it): 100,000 from release 0.15.0, so a review brought in
   from Letterboxd is kept whole; 700 before it. **400** when longer. JellyMold lets a person type 700, and shows no more
-  than that of a longer review. **The same review sent back cut short** — the same rating and `RatedAt`, its words the
-  start of the ones held, perhaps ending in `…` — keeps its whole words. *Release 0.10.0 took 280 and kept line breaks,
+  than that of a longer review. **Words cut short by JellyMold, sent back, keep the whole words held**: the same rating
+  and `RatedAt` with words that are the start of the ones held, perhaps ending in `…`; or, from release 0.15.1, a newer
+  `RatedAt` — new stars from a device that holds only the start of a long review — when the words held are longer than
+  700 characters and the words sent are their start ending in `…`, or exactly their first 700 characters (what JellyMold
+  kept before 0.15.0). The new stars and `RatedAt` are taken; the answer has the whole words. *Release 0.10.0 took 280 and kept line breaks,
   and says no number: it refuses longer words with a 400, the rating with them.*
 - **`RatedAt`** is when the person rated it, by their device's clock, in UTC; the server's time when it is left out.
   **The latest rating wins**, by `RatedAt`, not by which device reaches the server first: a rating older than the one

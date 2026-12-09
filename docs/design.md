@@ -1336,8 +1336,12 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
       here is raised from 700 to 100,000 characters, a guard only, for every way a review arrives — so a person's
       long review reaches their other servers too, the app fitting what it sends to `/Info`'s `Reviews.TextCharacters`.
       **JellyMold shows the first 700**, and still lets a person type 700: the app's change, passed to its session.
-      Because the app keeps only 700 of a longer review today, **the same review sent back cut short** — same rating,
-      same `RatedAt`, its words the start of those held — keeps its whole words here. Formatting tags in a review
+      Because a device may hold only 700 of a longer review (the app's iCloud copy is cut to fit iCloud's 1 MB), **words
+      cut short by JellyMold, sent back, keep the whole words here**: the same rating and `RatedAt` with words that are
+      the start of those held; or (0.15.1, the app's session finding the gap) new stars with a newer `RatedAt` from a
+      device that has not yet read the whole words, when those held are longer than 700 characters and the words sent
+      are their start ending in "…" — JellyMold's own cut — or exactly their first 700, which a build before 0.15.0
+      kept. A person cannot type either, as the editor does not show a long review's words to cut. Formatting tags in a review
       (Letterboxd keeps bold, italics, links and quotes as HTML) are taken out, and the words are one paragraph, as
       every review's are.
     - **Reviews with no stars**: a rating needs half a star, so they are left out and counted, and the preview offers

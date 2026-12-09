@@ -461,6 +461,66 @@ public class LetterboxdTests
         Assert.Equal(words, ReviewOf(h, Harness.Film().ItemId)!.Text);
     }
 
+    // A device holding only JellyMold's cut of a long review (its iCloud copy) gives it new stars before it has the
+    // whole words: the new stars and time are taken, and the words stay whole.
+
+    private static readonly DateTimeOffset Reviewed = new(2024, 5, 10, 12, 0, 0, TimeSpan.Zero);
+    private static readonly string LongWords = string.Concat(Enumerable.Range(1, 200).Select(i => $"word{i} ")).Trim();
+
+    private static Harness WithLongReview(string words)
+    {
+        var h = Started();
+        Import(h, Csv($"Date,Name,Year,Letterboxd URI,Rating,Rewatch,Review,Tags,Watched Date\n2024-05-10,The Matrix,1999,https://boxd.it/r,4,,\"{words}\",,\n"));
+        return h;
+    }
+
+    [Fact]
+    public void NewStarsWithJellyMoldsCutKeepTheWholeWords()
+    {
+        using var h = WithLongReview(LongWords);
+        var cut = LongWords[..LongWords.LastIndexOf(' ', 690)] + "…"; // at a space, as JellyMold cuts
+
+        Rate(h, Harness.Film(), 6, Reviewed.AddDays(3), cut);
+
+        var review = ReviewOf(h, Harness.Film().ItemId)!;
+        Assert.Equal(6, review.Rating);
+        Assert.Equal(Reviewed.AddDays(3).UtcDateTime, review.RatedAt);
+        Assert.Equal(LongWords, review.Text);
+    }
+
+    [Fact]
+    public void NewStarsFromABuildThatKeptTheFirst700KeepTheWholeWords()
+    {
+        using var h = WithLongReview(LongWords);
+
+        Rate(h, Harness.Film(), 6, Reviewed.AddDays(3), LongWords[..Reviews.ShownTextCharacters]);
+
+        Assert.Equal(LongWords, ReviewOf(h, Harness.Film().ItemId)!.Text);
+    }
+
+    [Fact]
+    public void NewWordsThatAreTheStartOfTheOldOnesReplaceThem()
+    {
+        // Cut by the person, not by JellyMold: no ellipsis, and not JellyMold's 700.
+        using var h = WithLongReview(LongWords);
+
+        Rate(h, Harness.Film(), 6, Reviewed.AddDays(3), LongWords[..300].TrimEnd());
+
+        Assert.Equal(LongWords[..300].TrimEnd(), ReviewOf(h, Harness.Film().ItemId)!.Text);
+    }
+
+    [Fact]
+    public void AShortReviewIsNotKeptOverNewerWords()
+    {
+        // Under 700 characters, every device holds the whole of it: newer words, ellipsis or not, are the person's.
+        var shortWords = LongWords[..500].TrimEnd();
+        using var h = WithLongReview(shortWords);
+
+        Rate(h, Harness.Film(), 6, Reviewed.AddDays(3), shortWords[..200].TrimEnd() + "…");
+
+        Assert.Equal(shortWords[..200].TrimEnd() + "…", ReviewOf(h, Harness.Film().ItemId)!.Text);
+    }
+
     [Fact]
     public void ARecognisedCutCopyIsOnlyTheStartOfTheSameWords()
     {

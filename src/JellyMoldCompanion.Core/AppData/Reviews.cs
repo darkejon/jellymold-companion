@@ -165,9 +165,8 @@ public static class Reviews
                 return ReviewOutcome.Older;
             }
 
-            // The same review, sent back cut short — an app shows and keeps at most 700 characters of a longer one — is
-            // the same review: its whole words stay.
-            if (!held.Deleted && held.Rating == rating && at == held.At && IsCutCopy(held.Text, text))
+            // The words cut short by JellyMold, sent back: the whole words stay (see KeepsWholeWords).
+            if (!held.Deleted && KeepsWholeWords(held.Text, held.Rating, held.At, rating, text, at))
             {
                 text = held.Text;
             }
@@ -197,6 +196,52 @@ public static class Reviews
             ("$at", at.ToUnixTimeMilliseconds()), ("$now", now.ToUnixTimeMilliseconds()), ("$seq", s.CurrentSeq),
             ("$import", importId?.ToString("N")));
         return ReviewOutcome.Saved;
+    }
+
+    /// <summary>
+    /// Whether a review sent with words cut short is the held one's words, which then stay whole. JellyMold shows and
+    /// lets a person type <see cref="ShownTextCharacters"/>, and a device may hold no more than that of a longer review
+    /// (its iCloud copy is cut to fit), so its words come back cut:
+    /// <list type="bullet">
+    /// <item><b>The same review sent again</b> — the same stars and <c>RatedAt</c> — cut anywhere, with or without an ellipsis.</item>
+    /// <item><b>New stars on a long review</b> — a newer <c>RatedAt</c> — from a device that holds only its start: the new
+    /// stars and time are taken, and the words stay whole, when the words held are longer than JellyMold shows and the
+    /// words sent are their start ending in "…" (JellyMold's cut, at a space), or exactly the first
+    /// <see cref="ShownTextCharacters"/> characters (what a build before 0.15.0 kept). A person cannot type either: the
+    /// editor does not show a long review's words to cut.</item>
+    /// </list>
+    /// </summary>
+    public static bool KeepsWholeWords(string? held, int? heldRating, DateTimeOffset heldAt, int rating, string? sent, DateTimeOffset at)
+    {
+        if (!IsCutCopy(held, sent))
+        {
+            return false;
+        }
+
+        if (at == heldAt)
+        {
+            return heldRating == rating;
+        }
+
+        return at > heldAt && Characters(held!) > ShownTextCharacters
+               && (sent!.EndsWith('…') || sent == FirstCharacters(held!, ShownTextCharacters).TrimEnd());
+    }
+
+    /// <summary>What JellyMold shows of a review's words, and lets a person type.</summary>
+    public const int ShownTextCharacters = 700;
+
+    private static int Characters(string text) => new StringInfo(text).LengthInTextElements;
+
+    private static string FirstCharacters(string text, int count)
+    {
+        var characters = StringInfo.GetTextElementEnumerator(text);
+        var kept = new System.Text.StringBuilder();
+        for (var n = 0; n < count && characters.MoveNext(); n++)
+        {
+            kept.Append(characters.GetTextElement());
+        }
+
+        return kept.ToString();
     }
 
     /// <summary>
