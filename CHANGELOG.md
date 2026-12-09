@@ -3,6 +3,22 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **Letterboxd ratings and reviews.** The Letterboxd import takes the whole export zip as well as one of its files, and
+  brings in each film's rating and newest review as the person's own review, beside the history it already brought in.
+  The latest rating wins, so one made in JellyMold since stays. Reviews are kept whole, however long; JellyMold shows
+  the first 700 characters. A review with no stars is left out unless the person chooses to bring it in at half a star,
+  which the preview offers. Undoing the import takes its ratings back, unless they have been changed since.
+- **Films Letterboxd names are looked up on TMDB** when the library has nothing under that title and year, through the
+  server's own TMDb provider: a film here under another title is found, and one not here is kept with its TMDb id.
+- **`ratings.csv` and `reviews.csv` no longer make up history.** Given to the Letterboxd import on their own before,
+  their dates — when a film was rated — were read as viewings.
+- **A review's words may be up to 100,000 characters** (700 before), so a long Letterboxd review travels whole between
+  a person's servers. `/Info`'s `Reviews.TextCharacters` says so. The same review sent back cut short keeps its whole
+  words.
+- Schema version 8: two columns added, so undo knows which ratings an import wrote.
+
 ## 0.14.0 — 2026-12-08 (builds 10.0.14.0 and 12.0.14.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.14.0

@@ -358,3 +358,28 @@ answered 503 and the log said *HttpRequestException*. Not tried on 12.1, which w
 | 4 | On a server whose clock is east of Greenwich, if one is to hand, search for a film TMDB dates 1 January | The year and date the film's TMDB page gives, not the day before |
 | 5 | With the server cut off from the internet (unplug it, or a firewall rule), search again for something not searched in the last hour | JellyMold says the search could not be made, not that nothing was found |
 
+
+## Letterboxd ratings and reviews — 2026-12-09
+
+The Letterboxd import takes the whole export zip, and brings in each film's rating and newest review as the person's own
+review, beside the history (design §19, decision 31). Not released yet.
+
+Checked: unit tests for reading the zip (its top files only) and each CSV by its columns, stars as half stars × 2,
+Letterboxd's formatting tags taken out, `ratings.csv` alone adding no history, the watched list adding only films the
+diary never logged, each film's current rating with its newest words, no rating dated after now, TMDB's answer picked by
+title and year, a film found on TMDB matched to the library under another title, preview, commit, a newer rating here
+staying, importing twice, half a star, undo sparing a rating made since, importing again after an undo, the person's own
+deletion staying, and a review sent back cut to 700 keeping its whole words — the last four each shown to fail with its
+rule taken out. On the Docker 10.10.7 server for `viewer` and on the local 12.1 server for `claude`, through the API, a
+made-up export (the server's own films, *Stalker*, *Wings of Desire* with no stars, and a title TMDB does not have): the
+counts, TMDB finding two of three through each server's own provider, a 1,299-character review kept whole, the cut-short
+copy, undo, and importing again. Not checked: a real Letterboxd export — the column names come from memory, not a file —
+and the settings page itself, in a signed-in dashboard.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Export your Letterboxd data (letterboxd.com › Settings › Data › Export). On the local test server's plugin settings page, *Import for: jon*, *From: Letterboxd export*, choose the zip, **Show what it would add** | A count of history and of ratings, a note on how many films were looked up on TMDB, and a list of films with their stars and the start of their words. If it says the file does not look like Letterboxd's, tell Claude the first line of `ratings.csv` and `reviews.csv` |
+| 2 | If the preview mentions reviews with no stars, press **Bring in the … reviews with no stars at half a star** | The preview again, those reviews now at half a star; the button now offers to leave them out |
+| 3 | **Import these**, then in JellyMold open a film you wrote a long review of on Letterboxd | Its stars, and its words with no stray tags such as `<i>` or `&amp;` |
+| 4 | The same film, once JellyMold has its change for long reviews | The first 700 characters of the review; rating it again in JellyMold works as before |
+| 5 | In *Imports so far*, **Undo** the Letterboxd import | Its ratings go from JellyMold; a film you have rated in JellyMold since keeps your rating |

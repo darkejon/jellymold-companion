@@ -136,7 +136,8 @@ public sealed class Recorder
                 return;
 
             case ImportPreviewRequest preview:
-                preview.Done.TrySetResult(_importer.Preview(preview.Source, preview.UserId, preview.UserName, preview.Candidates, preview.Notes, preview.At));
+                preview.Done.TrySetResult(_importer.Preview(preview.Source, preview.UserId, preview.UserName, preview.Candidates, preview.Notes,
+                    preview.At, preview.Reviews));
                 return;
 
             case ImportCommitRequest commit:
@@ -146,7 +147,7 @@ public sealed class Recorder
             case ImportUndoRequest undo:
                 var undid = _importer.Undo(undo.ImportId, undo.At, Rules);
                 FollowUndo(undid.PlayedKept);
-                undo.Done.TrySetResult(undid.Undone);
+                undo.Done.TrySetResult(new Import.ImportUndone(undid.Undone, undid.ReviewsUndone));
                 return;
 
             case WriteRequest write:

@@ -327,49 +327,6 @@ public static class TraktExportSource
 }
 
 /// <summary>
-/// Letterboxd's diary (<c>diary.csv</c>: Date, Name, Year, Letterboxd URI, Rating, Rewatch, Tags, Watched Date) or
-/// watched list (<c>watched.csv</c>: Date, Name, Year, Letterboxd URI). Films only, and **no provider ids**: matched
-/// by title and year, so more land unmatched, and the preview says which.
-/// </summary>
-public static class LetterboxdSource
-{
-    public static IReadOnlyList<ImportCandidate> Read(TextReader csv, Guid userId, string userName, LibraryIndex library, CountingRules rules)
-    {
-        var rows = Csv.Read(csv);
-        if (rows.Count == 0)
-        {
-            return [];
-        }
-
-        var header = Csv.Header(rows[0]);
-        if (!header.ContainsKey("name") || !(header.ContainsKey("date") || header.ContainsKey("watched date")))
-        {
-            throw new FormatException("This does not look like a Letterboxd diary.csv or watched.csv.");
-        }
-
-        var candidates = new List<ImportCandidate>();
-        foreach (var row in rows.Skip(1))
-        {
-            var title = Csv.Field(row, header, "name");
-            var dateText = Csv.Field(row, header, "watched date") ?? Csv.Field(row, header, "date");
-            if (string.IsNullOrWhiteSpace(title) || !Csv.TryDate(dateText, out var when))
-            {
-                continue;
-            }
-
-            var year = int.TryParse(Csv.Field(row, header, "year"), NumberStyles.None, CultureInfo.InvariantCulture, out var y) ? y : (int?)null;
-            var none = new Dictionary<string, string>();
-            var matched = library.Film(none, title, year);
-            var item = matched ?? Unmatched.Film(title, year, none);
-            var uri = Csv.Field(row, header, "letterboxd uri") ?? title + "|" + year;
-            candidates.Add(TraktExportSource.Watched(userId, userName, item, matched is not null, uri + "|" + dateText, when, rules));
-        }
-
-        return candidates;
-    }
-}
-
-/// <summary>
 /// A documented CSV for anything else (docs/api.md): <c>date</c> (required), <c>type</c> (movie, episode, audio,
 /// audiobook; movie when left out), <c>title</c>, <c>year</c>, <c>tmdb</c>, <c>imdb</c>, <c>tvdb</c>, <c>series</c>,
 /// <c>season</c>, <c>episode</c>, <c>seconds</c> (time actually watched, if known), <c>completed</c> (yes or no; yes).

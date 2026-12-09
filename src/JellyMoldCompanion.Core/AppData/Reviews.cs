@@ -13,7 +13,10 @@ public sealed record ReviewInput
     /// <summary>1 to 10: half stars × 2, so 7 is three and a half stars.</summary>
     public int? Rating { get; init; }
 
-    /// <summary>A few words of the person's own, or null: one paragraph, at most 700 characters.</summary>
+    /// <summary>
+    /// The person's words, or null: one paragraph, at most <see cref="Reviews.MaxTextCharacters"/> characters. JellyMold
+    /// lets a person type 700 and shows that much; a longer review is one brought in from Letterboxd.
+    /// </summary>
     public string? Text { get; init; }
 
     /// <summary>When the person rated it, by their device's clock. The server's time when left out.</summary>
@@ -58,10 +61,13 @@ public static class Reviews
     public const int MaxRating = 10;
 
     /// <summary>
-    /// Characters as a person counts them (an emoji is one), as JellyMold caps it: about eighteen lines of its share
-    /// card at twice its height (raised from 280 on 2026-11-30, the maintainer's decision).
+    /// The most words a review keeps, in characters as a person counts them (an emoji is one). JellyMold lets a person
+    /// type 700 — about eighteen lines of its share card at twice its height (raised from 280 on 2026-11-30) — and shows
+    /// no more than that; reviews brought in from Letterboxd are kept whole, however long (the maintainer, 2026-12-09),
+    /// so the limit here is only a guard. <c>/Info</c> gives it as <c>Reviews.TextCharacters</c>, which an app fits what
+    /// it sends to: a whole review then reaches every server that keeps one.
     /// </summary>
-    public const int MaxTextCharacters = 700;
+    public const int MaxTextCharacters = 100_000;
 
     /// <summary>A guard on the text's raw length, so a few hundred joined emoji cannot make one enormous character.</summary>
     private const int MaxTextUtf16 = MaxTextCharacters * 10;
@@ -105,7 +111,39 @@ public static class Reviews
             throw new AppDataException("There is no such film, episode, season or series here.", notFound: true);
         }
 
-        return Save(s, userId, itemId, rating, text, at, now);
+        return Save(s, userId, itemId, rating, text, at, now, importId: null);
+    }
+
+    /// <summary>
+    /// A rating an import brings in (§8.5), for an item already in <c>media</c>: written as the person's own would be —
+    /// the latest wins — and marked as the import's, so undoing the import takes it back.
+    /// </summary>
+    public static ReviewOutcome Import(HistoryStore s, Guid userId, Guid itemId, int rating, string? text, DateTimeOffset at,
+        Guid importId, DateTimeOffset now)
+    {
+        if (rating is < 1 or > MaxRating)
+        {
+            throw new AppDataException("A rating is 1 to 10: half stars × 2, so 7 is three and a half stars.");
+        }
+
+        return Save(s, userId, itemId, rating, Cut(text).Text, at, now, importId);
+    }
+
+    /// <summary>
+    /// Takes back the reviews an import wrote that are still as it left them — not ones the person has since rated or
+    /// deleted themselves. Each leaves a deletion marker, so the person's devices hear of it, still marked as the
+    /// import's, so importing the same file again brings it back. How many were taken back.
+    /// </summary>
+    public static int UndoImport(HistoryStore s, Guid importId, DateTimeOffset now)
+    {
+        var at = When(null, now);
+        return s.Execute(
+            """
+            UPDATE reviews SET rating = NULL, text = NULL, deleted = 1, rated_at = $at, updated_at = $now, updated_seq = $seq
+            WHERE import_id = $import AND deleted = 0;
+            """,
+            ("$import", importId.ToString("N")), ("$at", at.ToUnixTimeMilliseconds()), ("$now", now.ToUnixTimeMilliseconds()),
+            ("$seq", s.CurrentSeq));
     }
 
     /// <summary>
@@ -113,13 +151,25 @@ public static class Reviews
     /// title under another item — one kept from another server, a copy since replaced in the library — is this one, and
     /// moves to this item (§7a).
     /// </summary>
-    private static ReviewOutcome Save(HistoryStore s, Guid userId, Guid itemId, int rating, string? text, DateTimeOffset at, DateTimeOffset now)
+    /// <param name="importId">The import writing it; null when it is the person's own, which makes the review theirs
+    /// rather than an import's.</param>
+    private static ReviewOutcome Save(HistoryStore s, Guid userId, Guid itemId, int rating, string? text, DateTimeOffset at,
+        DateTimeOffset now, Guid? importId)
     {
         if (Latest(s, userId, itemId) is { } held)
         {
-            if (at < held.At)
+            // An undo's marker does not stand in an import's way: importing the file again brings its reviews back.
+            var undone = held.Deleted && held.ImportId is not null && importId is not null;
+            if (at < held.At && !undone)
             {
                 return ReviewOutcome.Older;
+            }
+
+            // The same review, sent back cut short — an app shows and keeps at most 700 characters of a longer one — is
+            // the same review: its whole words stay.
+            if (!held.Deleted && held.Rating == rating && at == held.At && IsCutCopy(held.Text, text))
+            {
+                text = held.Text;
             }
 
             if (!held.Deleted && held.Rating == rating && held.Text == text && at == held.At && held.ItemId == itemId)
@@ -137,14 +187,31 @@ public static class Reviews
 
         s.Execute(
             """
-            INSERT INTO reviews (user_id, item_id, rating, text, rated_at, deleted, updated_at, updated_seq)
-            VALUES ($user, $item, $rating, $text, $at, 0, $now, $seq)
+            INSERT INTO reviews (user_id, item_id, rating, text, rated_at, deleted, updated_at, updated_seq, import_id)
+            VALUES ($user, $item, $rating, $text, $at, 0, $now, $seq, $import)
             ON CONFLICT (user_id, item_id) DO UPDATE SET rating = excluded.rating, text = excluded.text,
-                rated_at = excluded.rated_at, deleted = 0, updated_at = excluded.updated_at, updated_seq = excluded.updated_seq;
+                rated_at = excluded.rated_at, deleted = 0, updated_at = excluded.updated_at, updated_seq = excluded.updated_seq,
+                import_id = excluded.import_id;
             """,
             ("$user", userId.ToString("N")), ("$item", itemId.ToString("N")), ("$rating", rating), ("$text", text),
-            ("$at", at.ToUnixTimeMilliseconds()), ("$now", now.ToUnixTimeMilliseconds()), ("$seq", s.CurrentSeq));
+            ("$at", at.ToUnixTimeMilliseconds()), ("$now", now.ToUnixTimeMilliseconds()), ("$seq", s.CurrentSeq),
+            ("$import", importId?.ToString("N")));
         return ReviewOutcome.Saved;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="sent"/> is <paramref name="held"/> cut short: its start, perhaps ending in an ellipsis.
+    /// </summary>
+    public static bool IsCutCopy(string? held, string? sent)
+    {
+        if (held is null || string.IsNullOrEmpty(sent) || sent.Length >= held.Length)
+        {
+            return false;
+        }
+
+        var start = sent.EndsWith('…') ? sent[..^1] : sent.EndsWith("...", StringComparison.Ordinal) ? sent[..^3] : sent;
+        start = start.TrimEnd();
+        return start.Length > 0 && held.StartsWith(start, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -201,7 +268,7 @@ public static class Reviews
         }
 
         var resolved = Titles.Resolve(s, userId, title, library, now);
-        return new TitleReviewOutcome(Save(s, userId, resolved, rating, text, at, now).ToString(), null, resolved);
+        return new TitleReviewOutcome(Save(s, userId, resolved, rating, text, at, now, importId: null).ToString(), null, resolved);
     }
 
     /// <summary>
@@ -232,9 +299,11 @@ public static class Reviews
             return false;
         }
 
+        // The person's own deletion: the review is no longer an import's to take back or bring back.
         s.Execute(
             $"""
-            UPDATE reviews SET rating = NULL, text = NULL, deleted = 1, rated_at = $at, updated_at = $now, updated_seq = $seq
+            UPDATE reviews SET rating = NULL, text = NULL, deleted = 1, rated_at = $at, updated_at = $now, updated_seq = $seq,
+                import_id = NULL
             WHERE user_id = $user AND deleted = 0 AND rated_at <= $at AND ({SameTitle});
             """,
             ("$user", userId.ToString("N")), ("$item", itemId.ToString("N")), ("$at", at.ToUnixTimeMilliseconds()),
@@ -257,6 +326,35 @@ public static class Reviews
         }
 
         return trimmed;
+    }
+
+    /// <summary>
+    /// The words as kept, for an import: as <see cref="Text"/>, but cut to the limit with an ellipsis rather than
+    /// refused, and saying so.
+    /// </summary>
+    public static (string? Text, bool Cut) Cut(string? text)
+    {
+        var trimmed = text is null ? null : OneParagraph(text).Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return (null, false);
+        }
+
+        if (trimmed.Length <= MaxTextUtf16 && new StringInfo(trimmed).LengthInTextElements <= MaxTextCharacters)
+        {
+            return (trimmed, false);
+        }
+
+        var characters = StringInfo.GetTextElementEnumerator(trimmed);
+        var kept = new System.Text.StringBuilder();
+        var count = 0;
+        while (count < MaxTextCharacters - 1 && kept.Length < MaxTextUtf16 - 16 && characters.MoveNext())
+        {
+            kept.Append(characters.GetTextElement());
+            count++;
+        }
+
+        return (kept.ToString().TrimEnd() + "…", true);
     }
 
     /// <summary>
@@ -322,14 +420,14 @@ public static class Reviews
     private const string SameTitle =
         "item_id = $item OR item_id IN (SELECT k2.item_id FROM media_keys k1 JOIN media_keys k2 ON k2.key = k1.key WHERE k1.item_id = $item)";
 
-    private sealed record HeldReview(Guid ItemId, int? Rating, string? Text, DateTimeOffset At, bool Deleted);
+    private sealed record HeldReview(Guid ItemId, int? Rating, string? Text, DateTimeOffset At, bool Deleted, Guid? ImportId);
 
     /// <summary>The person's latest review of the title, deletions included, under whichever item it is kept.</summary>
     private static HeldReview? Latest(HistoryStore s, Guid userId, Guid itemId)
     {
         using var command = s.Command(
             $"""
-            SELECT item_id, rating, text, rated_at, deleted FROM reviews
+            SELECT item_id, rating, text, rated_at, deleted, import_id FROM reviews
             WHERE user_id = $user AND ({SameTitle})
             ORDER BY rated_at DESC, item_id = $item DESC LIMIT 1;
             """,
@@ -337,7 +435,8 @@ public static class Reviews
         using var r = command.ExecuteReader();
         return r.Read()
             ? new HeldReview(Guid.Parse(r.GetString(0)), r.IsDBNull(1) ? null : r.GetInt32(1), r.IsDBNull(2) ? null : r.GetString(2),
-                DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)), r.GetInt64(4) != 0)
+                DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)), r.GetInt64(4) != 0,
+                r.IsDBNull(5) ? null : Guid.Parse(r.GetString(5)))
             : null;
     }
 

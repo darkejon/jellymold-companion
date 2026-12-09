@@ -78,7 +78,10 @@ public sealed record ImportCandidate
 /// What an undo did: how many viewings it took back, and — by the viewing taken back — each viewing it made of what
 /// was played here since, so a play still going can carry on in it.
 /// </summary>
-public sealed record UndoResult(int Undone, IReadOnlyDictionary<Guid, Storage.ViewingRecord> PlayedKept);
+public sealed record UndoResult(int Undone, IReadOnlyDictionary<Guid, Storage.ViewingRecord> PlayedKept, int ReviewsUndone = 0);
+
+/// <summary>What an undo took back: viewings, and the ratings it had brought in that were still as it left them.</summary>
+public sealed record ImportUndone(int Viewings, int Reviews);
 
 public sealed record ImportedPlay(DateTimeOffset StartedAt, double Seconds, string? Client, string? DeviceName, string? PlayMethod);
 
@@ -104,9 +107,55 @@ public sealed record ImportReport
     public List<ImportSample> Sample { get; init; } = [];
     public List<string> UnmatchedTitles { get; init; } = [];
     public List<string> Notes { get; init; } = [];
+
+    // — Ratings and reviews, from a source that has them (Letterboxd, §8.5) —
+
+    /// <summary>Films with a rating or a review in the file.</summary>
+    public int ReviewRows { get; set; }
+    /// <summary>Ratings and reviews written, or a preview's to write.</summary>
+    public int Reviews { get; set; }
+    /// <summary>Already here, just as the file has them.</summary>
+    public int ReviewsAlreadyHere { get; set; }
+    /// <summary>A newer rating of the film is here already, and stays.</summary>
+    public int ReviewsNewerHere { get; set; }
+    /// <summary>Reviews with no stars, left out: a rating needs at least half a star.</summary>
+    public int ReviewsWithoutStars { get; set; }
+    /// <summary>Reviews with no stars, brought in at half a star as asked.</summary>
+    public int ReviewsAtHalfStar { get; set; }
+    /// <summary>Of those written, the films not in this library: kept with their title, and TMDB's id where found.</summary>
+    public int ReviewsNotInLibrary { get; set; }
+    public List<ReviewSample> ReviewSample { get; init; } = [];
 }
 
 public sealed record ImportSample(string Title, DateTime When, string Outcome);
+
+/// <summary>One rating in a preview: the film, its stars (1 to 10, half stars × 2), the start of its words, and what becomes of it.</summary>
+public sealed record ReviewSample(string Title, int? Rating, string? Words, DateTime RatedAt, string Outcome);
+
+/// <summary>
+/// A rating, with any words, that an import proposes to bring in (§8.5): the person's own, from another site. Written as
+/// the person's review of the film when it is newer than the one here, and marked as the import's.
+/// </summary>
+public sealed record ImportReviewCandidate
+{
+    public required Guid UserId { get; init; }
+    public required string UserName { get; init; }
+    public required MediaSnapshot Item { get; init; }
+
+    /// <summary>False when the film is not in this library: it is kept anyway, as the history import keeps it.</summary>
+    public bool Matched { get; init; }
+
+    /// <summary>1 to 10, half stars × 2; null for a review with no stars, which is left out unless brought in at half a star.</summary>
+    public int? Rating { get; init; }
+
+    /// <summary>The words, whole, as the source gave them; null for a rating alone.</summary>
+    public string? Text { get; init; }
+
+    public required DateTimeOffset RatedAt { get; init; }
+
+    /// <summary>The review had no stars and is brought in at half a star, as the person chose.</summary>
+    public bool AtHalfStar { get; init; }
+}
 
 /// <summary>Snapshots for media an import names that this library does not have (§8.1).</summary>
 public static partial class Unmatched

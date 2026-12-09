@@ -17,6 +17,9 @@ namespace JellyMoldCompanion.Import;
 /// estimated date — is one viewing: the better source counts and the other is kept as superseded.</item>
 /// <item><b>Undo.</b> Its viewings become <c>undone</c> (kept, not counted) and anything they had superseded counts again.
 /// Undoing an import is not deleting history.</item>
+/// <item><b>Ratings and reviews</b>, from a source that has them (Letterboxd, §8.5), are written as the person's own
+/// would be — the latest wins, whenever it reaches the server — and taken back by an undo unless the person has rated or
+/// deleted them since. No cutover: a rating is not a viewing.</item>
 /// </list>
 /// </summary>
 public sealed class Importer
@@ -29,11 +32,12 @@ public sealed class Importer
     public Importer(HistoryStore store) => _store = store;
 
     public ImportReport Preview(string source, Guid? userId, string? userName, IReadOnlyList<ImportCandidate> candidates,
-        IReadOnlyList<string> notes, DateTimeOffset now)
+        IReadOnlyList<string> notes, DateTimeOffset now, IReadOnlyList<ImportReviewCandidate>? reviews = null)
     {
         var importId = Guid.NewGuid();
+        reviews ??= [];
         ImportReport report = null!;
-        _store.InTransaction(() => report = Apply(importId, source, userId, candidates, now), commit: false);
+        _store.InTransaction(() => report = Apply(importId, source, userId, candidates, reviews, now), commit: false);
         report.Notes.AddRange(notes);
         _store.InTransaction(() =>
         {
@@ -42,7 +46,8 @@ public sealed class Importer
                 _store.UpsertUser(new RecordedUser(id, userName), now);
             }
 
-            _store.SaveImport(importId, source, userId, now, JsonSerializer.Serialize(candidates, Json), JsonSerializer.Serialize(report, Json));
+            _store.SaveImport(importId, source, userId, now, JsonSerializer.Serialize(candidates, Json), JsonSerializer.Serialize(report, Json),
+                reviews.Count > 0 ? JsonSerializer.Serialize(reviews, Json) : null);
         });
         return report;
     }
@@ -61,14 +66,16 @@ public sealed class Importer
         }
 
         var candidates = JsonSerializer.Deserialize<List<ImportCandidate>>(import.Candidates ?? "[]", Json) ?? [];
+        var reviews = JsonSerializer.Deserialize<List<ImportReviewCandidate>>(import.ReviewCandidates ?? "[]", Json) ?? [];
         ImportReport report = null!;
         _store.InTransaction(() =>
         {
-            report = Apply(importId, import.Source, import.UserId, candidates, now);
+            report = Apply(importId, import.Source, import.UserId, candidates, reviews, now);
             var previewed = import.Detail is null ? null : JsonSerializer.Deserialize<ImportReport>(import.Detail, Json);
             report.Notes.AddRange(previewed?.Notes ?? []);
             _store.SetImportCommitted(importId, now, JsonSerializer.Serialize(report, Json));
-            _store.InsertEvent(now, "import-committed", import.UserId, detail: new { import = importId, import.Source, report.New, report.Replaces });
+            _store.InsertEvent(now, "import-committed", import.UserId,
+                detail: new { import = importId, import.Source, report.New, report.Replaces, report.Reviews });
         });
         return report;
     }
@@ -87,6 +94,7 @@ public sealed class Importer
         }
 
         var undone = 0;
+        var reviewsUndone = 0;
         var kept = new Dictionary<Guid, ViewingRecord>();
         _store.InTransaction(() =>
         {
@@ -131,11 +139,13 @@ public sealed class Importer
                 _store.SetSessionsCounted(replaced.ViewingId, true);
             }
 
+            reviewsUndone = AppData.Reviews.UndoImport(_store, importId, now);
+
             _store.SetImportUndone(importId, now);
             _store.InsertEvent(now, "import-undone", import.UserId,
-                detail: new { import = importId, import.Source, undone, playedKept = kept.Count });
+                detail: new { import = importId, import.Source, undone, playedKept = kept.Count, reviews = reviewsUndone });
         });
-        return new UndoResult(undone, kept);
+        return new UndoResult(undone, kept, reviewsUndone);
     }
 
     /// <summary>
@@ -175,7 +185,8 @@ public sealed class Importer
         };
     }
 
-    private ImportReport Apply(Guid importId, string source, Guid? userId, IReadOnlyList<ImportCandidate> candidates, DateTimeOffset now)
+    private ImportReport Apply(Guid importId, string source, Guid? userId, IReadOnlyList<ImportCandidate> candidates,
+        IReadOnlyList<ImportReviewCandidate> reviews, DateTimeOffset now)
     {
         var report = new ImportReport { ImportId = importId, Source = source, UserId = userId, Rows = candidates.Count };
         var knownUsers = new HashSet<Guid>();
@@ -221,7 +232,69 @@ public sealed class Importer
             }
         }
 
+        ApplyReviews(importId, reviews, report, knownUsers, now);
         return report;
+    }
+
+    /// <summary>Writes an import's ratings and reviews (§8.5), oldest first, and counts what became of each.</summary>
+    private void ApplyReviews(Guid importId, IReadOnlyList<ImportReviewCandidate> reviews, ImportReport report,
+        HashSet<Guid> knownUsers, DateTimeOffset now)
+    {
+        report.ReviewRows = reviews.Count;
+        foreach (var r in reviews.OrderBy(r => r.RatedAt))
+        {
+            if (knownUsers.Add(r.UserId))
+            {
+                _store.UpsertUser(new RecordedUser(r.UserId, r.UserName), now);
+            }
+
+            string outcome;
+            if (r.Rating is not { } rating)
+            {
+                report.ReviewsWithoutStars++;
+                outcome = "No stars: left out";
+            }
+            else
+            {
+                if (r.Matched)
+                {
+                    _store.UpsertMedia(r.Item, now);
+                }
+                else
+                {
+                    // Known only from the import: never written over a richer record the library gave.
+                    _store.InsertMediaIfMissing(r.Item, now, origin: "import");
+                }
+
+                switch (AppData.Reviews.Import(_store, r.UserId, r.Item.ItemId, rating, r.Text, r.RatedAt, importId, now))
+                {
+                    case AppData.ReviewOutcome.Saved:
+                        report.Reviews++;
+                        report.ReviewsNotInLibrary += r.Matched ? 0 : 1;
+                        report.ReviewsAtHalfStar += r.AtHalfStar ? 1 : 0;
+                        outcome = r.AtHalfStar ? "New, at half a star" : r.Matched ? "New" : "New, not in this library";
+                        break;
+                    case AppData.ReviewOutcome.Unchanged:
+                        report.ReviewsAlreadyHere++;
+                        outcome = "Already here";
+                        break;
+                    default:
+                        report.ReviewsNewerHere++;
+                        outcome = "A newer rating is here already";
+                        break;
+                }
+            }
+
+            if (report.ReviewSample.Count < SampleSize)
+            {
+                // The start of the words as they will be kept: one paragraph.
+                var kept = r.Text is null ? null : AppData.Reviews.OneParagraph(r.Text).Trim();
+                var words = kept is { Length: > 80 } whole
+                    ? whole[..(char.IsHighSurrogate(whole[79]) ? 79 : 80)].TrimEnd() + "…"
+                    : kept;
+                report.ReviewSample.Add(new ReviewSample(Title(r.Item), r.Rating, words, r.RatedAt.UtcDateTime, outcome));
+            }
+        }
     }
 
     private string Add(ImportCandidate c, ViewingRecord? undone, Guid importId, string source, ImportReport report)

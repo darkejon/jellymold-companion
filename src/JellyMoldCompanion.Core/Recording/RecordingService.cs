@@ -92,8 +92,8 @@ public sealed class RecordingService : IAsyncDisposable
     public Task<Import.ImportReport> Commit(ImportCommitRequest request) =>
         Enqueue(request) ? request.Done.Task : Task.FromException<Import.ImportReport>(NotRecording());
 
-    public Task<int> Undo(ImportUndoRequest request) =>
-        Enqueue(request) ? request.Done.Task : Task.FromException<int>(NotRecording());
+    public Task<Import.ImportUndone> Undo(ImportUndoRequest request) =>
+        Enqueue(request) ? request.Done.Task : Task.FromException<Import.ImportUndone>(NotRecording());
 
     /// <summary>Runs a write on the recorder's thread, in a transaction, and returns what it returned.</summary>
     public async Task<T> Write<T>(Func<HistoryStore, T> work)

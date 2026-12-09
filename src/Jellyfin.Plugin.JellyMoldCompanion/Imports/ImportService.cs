@@ -14,17 +14,28 @@ namespace Jellyfin.Plugin.JellyMoldCompanion.Imports;
 /// </summary>
 public sealed class ImportService : IHostedService, IDisposable
 {
-    /// <summary>The most a file import may be — a decade of daily Letterboxd entries is well under a megabyte.</summary>
+    /// <summary>
+    /// The most a file import may be — a decade of daily Letterboxd entries is well under a megabyte, and its whole
+    /// export, reviews and all, a few.
+    /// </summary>
     public const int MaxFileBytes = 20 * 1024 * 1024;
 
+    /// <summary>TMDB is asked about this many films at once, for a Letterboxd export's films not found by title.</summary>
+    private const int LookupsAtOnce = 4;
+
+    /// <summary>After this long, a Letterboxd preview stops looking films up on TMDB and keeps the rest with their title alone.</summary>
+    private static readonly TimeSpan LookupBudget = TimeSpan.FromMinutes(4);
+
     private readonly CompanionService _companion;
+    private readonly TitleLookup _titles;
     private readonly ILogger<ImportService> _logger;
     private readonly CancellationTokenSource _stopping = new();
     private Task? _baselines;
 
-    public ImportService(CompanionService companion, ILogger<ImportService> logger)
+    public ImportService(CompanionService companion, TitleLookup titles, ILogger<ImportService> logger)
     {
         _companion = companion;
+        _titles = titles;
         _logger = logger;
     }
 
@@ -58,8 +69,7 @@ public sealed class ImportService : IHostedService, IDisposable
                 return (TraktExportSource.Read(Upload(file), Who(person).Id, person!.Name, Host.BuildLibraryIndex(), Rules), []);
 
             case ImportSources.Letterboxd:
-                return (LetterboxdSource.Read(Reader(Upload(file)), Who(person).Id, person!.Name, Host.BuildLibraryIndex(), Rules),
-                    ["Letterboxd gives no provider ids, so films are matched by title and year."]);
+                throw new InvalidOperationException("A Letterboxd import is built by LetterboxdAsync.");
 
             case ImportSources.Csv:
                 return (CsvSource.Read(Reader(Upload(file)), Who(person).Id, person!.Name, Host.BuildLibraryIndex(), Rules), []);
@@ -73,15 +83,77 @@ public sealed class ImportService : IHostedService, IDisposable
         static TextReader Reader(Stream file) => new StreamReader(file, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
     }
 
-    public async Task<ImportReport> Preview(string source, Guid? userId, Stream? file)
+    /// <summary>
+    /// A Letterboxd export's history, ratings and reviews (§8.5). Films the library does not have under Letterboxd's
+    /// title and year are looked up on TMDB first, through the server's own provider, so a film under another title is
+    /// found and one not here is kept with its id. Done before the recorder is asked, so its thread never waits on TMDB.
+    /// </summary>
+    public async Task<(IReadOnlyList<ImportCandidate> Viewings, IReadOnlyList<ImportReviewCandidate> Reviews, IReadOnlyList<string> Notes)>
+        LetterboxdAsync(Guid? userId, Stream? file, bool unstarredAsHalfStar, CancellationToken token)
     {
-        var (candidates, notes) = Candidates(source, userId, file);
+        var person = (userId is { } id ? Host.Person(id) : null) ?? throw new ImportException("No such person on this server.");
+        var export = LetterboxdExport.Read(file ?? throw new ImportException("This import needs a file."));
+        var library = Host.BuildLibraryIndex();
+        var none = new Dictionary<string, string>();
+        var missing = export.Films().Where(f => library.Film(none, f.Title, f.Year) is null).ToList();
+
+        var notes = new List<string> { "Letterboxd gives no provider ids, so films are matched by title and year." };
+        var found = new LetterboxdTitles.Found(new Dictionary<string, IReadOnlyDictionary<string, string>>(), 0, 0, false, 0);
+        if (missing.Count > 0 && _titles.Offering)
+        {
+            found = await LetterboxdTitles.IdentifyAsync(_titles, missing, LookupsAtOnce, LookupBudget, token).ConfigureAwait(false);
+            var inLibrary = found.Ids.Count(f => library.Film(f.Value, null, null) is not null);
+            notes.Add(found.Unavailable
+                ? "TMDB could not be asked, so films not found here by title are kept with their title alone."
+                : $"{missing.Count} not found here by title were looked up on TMDB: {found.Ids.Count} found"
+                  + (inLibrary > 0 ? $", {inLibrary} of them in this library under another title." : "."));
+            if (found.NotAsked > 0 && !found.Unavailable)
+            {
+                notes.Add($"{found.NotAsked} were not looked up, as it was taking too long: they are kept with their title alone.");
+            }
+
+            _logger.LogInformation(
+                "JellyMold Companion looked up {Asked} Letterboxd films on TMDB for {Name}: {Found} found, {Unanswered} unanswered",
+                found.Asked, person.Name, found.Ids.Count, found.Unanswered);
+        }
+        else if (missing.Count > 0)
+        {
+            notes.Add("This server's TMDb provider could not be found, so films not found here by title are kept with their title alone.");
+        }
+
+        var (viewings, reviews) = LetterboxdSource.Build(export, person.Id, person.Name, library, found.Ids, Rules,
+            unstarredAsHalfStar, DateTimeOffset.UtcNow);
+        if (reviews.Any(r => r.Text is { Length: > 700 }))
+        {
+            notes.Add("Reviews are kept whole. JellyMold shows the first 700 characters of a longer one.");
+        }
+
+        return (viewings, reviews, notes);
+    }
+
+    /// <param name="unstarredAsHalfStar">Letterboxd only: bring in reviews with no stars at half a star.</param>
+    public async Task<ImportReport> Preview(string source, Guid? userId, Stream? file, bool unstarredAsHalfStar = false,
+        CancellationToken token = default)
+    {
+        IReadOnlyList<ImportCandidate> candidates;
+        IReadOnlyList<ImportReviewCandidate> reviews = [];
+        IReadOnlyList<string> notes;
+        if (source == ImportSources.Letterboxd)
+        {
+            (candidates, reviews, notes) = await LetterboxdAsync(userId, file, unstarredAsHalfStar, token).ConfigureAwait(false);
+        }
+        else
+        {
+            (candidates, notes) = Candidates(source, userId, file);
+        }
+
         return await _companion.Recording.Preview(new ImportPreviewRequest(DateTimeOffset.UtcNow)
         {
             Source = source,
             UserId = ImportSources.IsServerWide(source) ? null : userId,
             UserName = userId is { } id && !ImportSources.IsServerWide(source) ? Host.Person(id)?.Name : null,
             Candidates = candidates,
+            Reviews = reviews,
             Notes = notes,
         }).ConfigureAwait(false);
     }
@@ -89,7 +161,7 @@ public sealed class ImportService : IHostedService, IDisposable
     public Task<ImportReport> Commit(Guid importId) =>
         _companion.Recording.Commit(new ImportCommitRequest(DateTimeOffset.UtcNow, importId));
 
-    public Task<int> Undo(Guid importId) =>
+    public Task<ImportUndone> Undo(Guid importId) =>
         _companion.Recording.Undo(new ImportUndoRequest(DateTimeOffset.UtcNow, importId));
 
     // — The baseline, on its own (§8.2) —

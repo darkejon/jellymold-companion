@@ -97,7 +97,7 @@ Whether the plugin is here, and the rules it counts by.
   "Rules": { "CompletionPercent": 90, "AudioBookCompletionMinutesLeft": 5, "MusicListenedFraction": 0.5,
              "MusicListenedSeconds": 240, "MinimumVideoSeconds": 60, "MinimumMusicSeconds": 30,
              "MinimumAudioBookSeconds": 60, "RecordedKinds": ["Audio", "AudioBook", "Episode", "Movie", "Video"] },
-  "Reviews": { "TextCharacters": 700 },
+  "Reviews": { "TextCharacters": 100000 },
   "You": { "UserId": "…", "IsAdmin": false, "Recorded": true, "RecordingSince": "2026-10-30T17:07:48Z",
            "Trakt": { "Installed": true, "Linked": true } }
 }
@@ -121,8 +121,10 @@ server's own items only, and no history from elsewhere.
 **`reviews`** (from release 0.10.0) is in `Features` where the plugin keeps each person's ratings and short reviews
 ([Reviews](#reviews-design-16-idea-17), below). A plugin that answers `/Info` without it is installed but too old for
 them. **`Reviews.TextCharacters`** (from release 0.10.1) is how many characters of words a review may have,
-counted as a person counts them: 700. Absent on 0.10.0, which takes 280 and refuses a rating whose words are longer, so
-an app fits its words to the number, or to 280 where it is absent.
+counted as a person counts them. From release 0.15.0 it is 100,000, so a review brought in from Letterboxd is kept
+whole, and an app sending a review it holds sends all of it; JellyMold still lets a person type 700, and shows no more
+than that of a longer one. 700 from 0.10.1 to 0.14.0. Absent on 0.10.0, which takes 280 and refuses a rating whose
+words are longer, so an app fits its words to the number, or to 280 where it is absent.
 
 **`You.Trakt`** (from release 0.10.0; absent before it) says whether Jellyfin's Trakt plugin is running on the server,
 and whether the caller has linked their Trakt account to it, which the Trakt plugin's own calls tell only admins. It is
@@ -293,18 +295,36 @@ each person automatically, once, as their baseline. The rest are run by hand:
 3. **`POST /Imports/{importId}/Undo`** takes it back: its entries stop counting (they are kept, as `Undone`), and
    anything it had replaced counts again. Anything played since that carried one of its entries on is kept as an
    entry of its own (`Source: live`), with only the time played: in the change feed, one entry removed and one new.
-   An import undone can be previewed and committed again.
+   Ratings it brought in are deleted, as the person's own deletion would be (a marker, so their devices hear of it),
+   unless the person has rated or deleted them since; a rating the import replaced is not put back. It answers
+   `{ "Undone": 380, "ReviewsUndone": 212 }`. An import undone can be previewed and committed again, ratings too.
 
 | `source` | Who | Needs a file |
 |---|---|---|
 | `jellyfin` | Anyone, for themselves (it already ran) | no |
 | `playback-reporting` | Admin only — it holds everyone's plays | no |
 | `trakt-export` | Anyone, for themselves | Trakt's history JSON, or its watched-movies / watched-shows JSON |
-| `letterboxd` | Anyone, for themselves | `diary.csv` or `watched.csv` |
+| `letterboxd` | Anyone, for themselves | Letterboxd's export zip, or one of its `diary.csv`, `watched.csv`, `ratings.csv`, `reviews.csv` |
 | `csv` | Anyone, for themselves | The CSV below |
 
-Admins may pass `UserId` to import for someone else. **The file is the request body** (`Content-Type: text/csv` or
-`application/json`), or a file in a multipart form; at most 20 MB.
+Admins may pass `UserId` to import for someone else. **The file is the request body** (`Content-Type: text/csv`,
+`application/json` or `application/zip`), or a file in a multipart form; at most 20 MB.
+
+**Letterboxd** (from release 0.15.0; `diary.csv` or `watched.csv` before it) brings in history and the person's
+ratings and reviews, from the zip letterboxd.com › Settings › Data › Export gives, or from one of its files:
+
+- **History** from `diary.csv`, each entry on its watched date, and from `watched.csv` for films the diary never
+  logged. `ratings.csv` and `reviews.csv` add no history: their dates are when a film was rated or reviewed.
+- **One rating a film**, written as the person's own review of it: its current stars from `ratings.csv` (half stars × 2),
+  with the words of its newest review in `reviews.csv`, rated at the later of the two dates. From `diary.csv` alone,
+  the stars of each film's latest entry. **The latest rating wins**, as with any review: one the person has made here
+  since stays. Words are kept whole, however long, as plain text in one paragraph (Letterboxd's formatting tags go).
+- **A review with no stars** is left out, as a rating needs half a star at least, and counted: preview again with
+  **`unstarredAsHalfStar=true`** to bring them in at half a star.
+- **Films are matched by title and year.** Those the library does not have under that title are looked up on TMDB
+  through the server's own TMDb provider, as `/Titles/Search` does: one found is matched to the library by its TMDb id
+  (a different title here), or kept with TMDB's ids, so a rating of it meets the library's copy once there is one. A
+  large export takes a while: TMDB is asked about four films at a time, for up to four minutes.
 
 The preview and the commit answer with a report:
 
@@ -312,7 +332,10 @@ The preview and the commit answer with a report:
 { "ImportId": "…", "Source": "letterboxd", "UserId": "…", "Rows": 412,
   "New": 380, "AlreadyImported": 0, "Duplicates": 22, "Replaces": 6, "AfterCutover": 4, "Unmatched": 31,
   "Sample": [{ "Title": "Paris, Texas (1984)", "When": "2024-03-08T12:00:00Z", "Outcome": "New, not in this library" }],
-  "UnmatchedTitles": ["…"], "Notes": ["Letterboxd gives no provider ids, so films are matched by title and year."] }
+  "UnmatchedTitles": ["…"], "Notes": ["Letterboxd gives no provider ids, so films are matched by title and year."],
+  "ReviewRows": 240, "Reviews": 212, "ReviewsAlreadyHere": 0, "ReviewsNewerHere": 3, "ReviewsWithoutStars": 25,
+  "ReviewsAtHalfStar": 0, "ReviewsNotInLibrary": 61,
+  "ReviewSample": [{ "Title": "Stalker (1979)", "Rating": 9, "Words": "…", "RatedAt": "2023-01-15T12:00:00Z", "Outcome": "New, not in this library" }] }
 ```
 
 - **`AlreadyImported`** — importing twice adds nothing.
@@ -321,6 +344,11 @@ The preview and the commit answer with a report:
   a better source, and this one is kept but not counted. **`Replaces`** — this import is the better source. The order
   is live › offline sessions › Playback Reporting › Trakt › files › Jellyfin's watch state.
 - **`Unmatched`** — not in this library; kept with the title and ids the source gave (`Origin: "Import"`).
+- **`Review…`** (Letterboxd, from release 0.15.0): **`ReviewRows`** films with a rating or review in the file;
+  **`Reviews`** written (a preview's to write); **`ReviewsAlreadyHere`** just as the file has them;
+  **`ReviewsNewerHere`** where a newer rating, or the person's deletion, is here and stays; **`ReviewsWithoutStars`**
+  left out for having no stars, or **`ReviewsAtHalfStar`** brought in at half a star; **`ReviewsNotInLibrary`** of
+  those written, films not in this library.
 
 Imported entries are `Kind: "Imported"`. Those from sources without durations (Jellyfin's watch state, Trakt, files)
 are `Estimated: true` and credited the running time where it is known. Playback Reporting brings real seconds, and its
@@ -487,9 +515,12 @@ the **Ratings** above, which are other sites'.
 - **`Rating`** is 1 to 10, half stars × 2: 7 is ★★★½, 10 is five stars, 1 is half a star. It is Trakt's scale, so the
   same number goes to Trakt. **400** for anything else, or for none.
 - **`Text`** is optional, and **one paragraph**: each line break becomes a space (unless one is there already), then
-  it is trimmed; empty is none. At most **700 characters as a person counts them** (an emoji with a skin tone is one, as
-  Swift's `String.count` has it), after that: `/Info`'s `Reviews.TextCharacters`. **400** when longer. *Release 0.10.0
-  took 280 and kept line breaks, and says no number: it refuses longer words with a 400, the rating with them.*
+  it is trimmed; empty is none. At most `/Info`'s **`Reviews.TextCharacters`** characters as a person counts them (an
+  emoji with a skin tone is one, as Swift's `String.count` has it): 100,000 from release 0.15.0, so a review brought in
+  from Letterboxd is kept whole; 700 before it. **400** when longer. JellyMold lets a person type 700, and shows no more
+  than that of a longer review. **The same review sent back cut short** — the same rating and `RatedAt`, its words the
+  start of the ones held, perhaps ending in `…` — keeps its whole words. *Release 0.10.0 took 280 and kept line breaks,
+  and says no number: it refuses longer words with a 400, the rating with them.*
 - **`RatedAt`** is when the person rated it, by their device's clock, in UTC; the server's time when it is left out.
   **The latest rating wins**, by `RatedAt`, not by which device reaches the server first: a rating older than the one
   held, or than the person's deletion of it, changes nothing, and the answer is the newer one for the app to take. No

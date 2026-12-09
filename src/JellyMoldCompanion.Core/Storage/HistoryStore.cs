@@ -445,26 +445,31 @@ public sealed class HistoryStore : IDisposable
         ("$counted", counted ? 1 : 0), ("$seq", CurrentSeq), ("$viewing", Id(viewingId)));
 
     public sealed record ImportRow(Guid ImportId, string Source, Guid? UserId, DateTimeOffset CreatedAt,
-        DateTimeOffset? CommittedAt, DateTimeOffset? UndoneAt, string? Detail, string? Candidates);
+        DateTimeOffset? CommittedAt, DateTimeOffset? UndoneAt, string? Detail, string? Candidates, string? ReviewCandidates = null);
 
-    public void SaveImport(Guid importId, string source, Guid? userId, DateTimeOffset at, string candidates, string detail) => Execute(
+    /// <param name="reviewCandidates">The ratings and reviews it would bring in, as JSON; null for a source without them.</param>
+    public void SaveImport(Guid importId, string source, Guid? userId, DateTimeOffset at, string candidates, string detail,
+        string? reviewCandidates = null) => Execute(
         """
-        INSERT INTO imports (import_id, source, user_id, created_at, detail, candidates)
-        VALUES ($id, $source, $user, $at, $detail, $candidates);
+        INSERT INTO imports (import_id, source, user_id, created_at, detail, candidates, review_candidates)
+        VALUES ($id, $source, $user, $at, $detail, $candidates, $reviews);
         """,
         ("$id", Id(importId)), ("$source", source), ("$user", Id(userId)), ("$at", Ms(at)), ("$detail", detail),
-        ("$candidates", candidates));
+        ("$candidates", candidates), ("$reviews", reviewCandidates));
 
     public ImportRow? GetImport(Guid importId)
     {
         using var command = Command(
-            "SELECT import_id, source, user_id, created_at, committed_at, undone_at, detail, candidates FROM imports WHERE import_id = $id;",
+            """
+            SELECT import_id, source, user_id, created_at, committed_at, undone_at, detail, candidates, review_candidates
+            FROM imports WHERE import_id = $id;
+            """,
             ("$id", Id(importId)));
         using var r = command.ExecuteReader();
         return r.Read()
             ? new ImportRow(Guid.Parse(r.GetString(0)), r.GetString(1), r.IsDBNull(2) ? null : Guid.Parse(r.GetString(2)),
                 FromMs(r.GetInt64(3)), r.IsDBNull(4) ? null : FromMs(r.GetInt64(4)), r.IsDBNull(5) ? null : FromMs(r.GetInt64(5)),
-                NullableString(r, 6), NullableString(r, 7))
+                NullableString(r, 6), NullableString(r, 7), NullableString(r, 8))
             : null;
     }
 

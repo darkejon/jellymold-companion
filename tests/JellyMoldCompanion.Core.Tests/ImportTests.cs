@@ -166,7 +166,7 @@ public class ImporterTests
 
         var undo = new ImportUndoRequest(Install, letterboxd.ImportId);
         h.Recorder.Apply(undo);
-        Assert.Equal(1, Harness.Answer(undo.Done.Task));
+        Assert.Equal(1, Harness.Answer(undo.Done.Task).Viewings);
 
         var counted = new HistoryQueries(h.Database).History(Harness.Jon.Id, null, null, null, 0, 10);
         Assert.Equal("jellyfin", Assert.Single(counted.Items).Source);
@@ -295,7 +295,7 @@ public class ImporterTests
     {
         var undo = new ImportUndoRequest(at, importId);
         h.Recorder.Apply(undo);
-        return Harness.Answer(undo.Done.Task);
+        return Harness.Answer(undo.Done.Task).Viewings;
     }
 
     private static Guid HalfWatchedThenResumed(Harness h, MediaSnapshot episode, double to, out DateTimeOffset at)

@@ -218,15 +218,18 @@ public class ReviewTests
     }
 
     [Fact]
-    public void TheWordsAreAtMost700CharactersAsAPersonCountsThem()
+    public void TheWordsAreKeptWholeUpToTheLimitAsAPersonCountsThem()
     {
         Assert.Null(Reviews.Text("   "));
         Assert.Null(Reviews.Text(null));
-        Assert.Equal(700, Reviews.Text(new string('a', 700))!.Length);
-        Assert.Throws<AppDataException>(() => Reviews.Text(new string('a', 701)));
 
-        // An emoji with a skin tone is four UTF-16 units and one character: 700 of them fit.
-        var thumbs = string.Concat(Enumerable.Repeat("👍🏽", 700));
+        // JellyMold lets a person type 700; longer words — a review from Letterboxd — are kept whole (2026-12-09).
+        Assert.Equal(701, Reviews.Text(new string('a', 701))!.Length);
+        Assert.Equal(Reviews.MaxTextCharacters, Reviews.Text(new string('a', Reviews.MaxTextCharacters))!.Length);
+        Assert.Throws<AppDataException>(() => Reviews.Text(new string('a', Reviews.MaxTextCharacters + 1)));
+
+        // An emoji with a skin tone is four UTF-16 units and one character: the limit counts it once.
+        var thumbs = string.Concat(Enumerable.Repeat("👍🏽", Reviews.MaxTextCharacters));
         Assert.Equal(thumbs, Reviews.Text(thumbs));
         Assert.Throws<AppDataException>(() => Reviews.Text(thumbs + "!"));
     }
@@ -245,10 +248,10 @@ public class ReviewTests
     [Fact]
     public void ABreakDoesNotCountAgainstTheLimitTwice()
     {
-        // 350 characters, a blank line, 350 more: one paragraph of 701 with its space, so one too many.
-        var half = new string('a', 350);
+        // Half the limit, a blank line, half again: one paragraph one over the limit with its space, so one too many.
+        var half = new string('a', Reviews.MaxTextCharacters / 2);
         Assert.Throws<AppDataException>(() => Reviews.Text(half + "\n\n" + half));
-        Assert.Equal(700, Reviews.Text(half + "\n\n" + half[1..])!.Length);
+        Assert.Equal(Reviews.MaxTextCharacters, Reviews.Text(half + "\n\n" + half[1..])!.Length);
     }
 
     [Fact]

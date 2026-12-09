@@ -663,8 +663,11 @@ installed on JRDisk: a person using it would have to disconnect it or pay to use
 ### 8.5 Files
 
 - **Trakt export** (the JSON files from Trakt's export page) — dates and provider ids.
-- **Letterboxd diary** (`diary.csv`) — films with watched dates and a rewatch flag, but **no provider ids**:
-  matched by title and year, so more will land unmatched, and the preview says which.
+- **Letterboxd's export** — the zip, or one of its files (decision 31): history from `diary.csv` (watched dates and
+  a rewatch flag) and from `watched.csv` for films the diary never logged; each film's rating and newest review, from
+  `ratings.csv` and `reviews.csv`, as the person's own review of it. **No provider ids**: matched by title and year,
+  then by the TMDb id the server's own TMDb provider gives for that title and year, so fewer land unmatched, and the
+  preview says which.
 - **A documented CSV** for anything else: date, type, title, year, provider ids, series, season, episode,
   seconds.
 
@@ -1318,6 +1321,38 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     quiz leaderboard (§16 idea 2), an opt-in per person, off until they say so, in a table of its own, and a read of
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
+
+### Decided 2026-12-09
+
+31. **Letterboxd ratings and reviews (§8.5)**, the maintainer's request: the Letterboxd import, which brought in only
+    history, brings in each film's rating and review too. Their calls, after the options were set out:
+    - **The export as it comes.** The zip letterboxd.com gives, read whole — history from the diary (and the watched
+      list, for films the diary never logged), ratings from `ratings.csv`, words from `reviews.csv` — in one import
+      with one preview; or any one of those files alone. `ratings.csv` and `reviews.csv` add no history: their dates
+      are when a film was rated, and read as viewings (as one of them alone was before) they made some up.
+    - **One rating a film**, as every review here: its current stars, with its newest review's words, rated at the
+      later of the two dates. The latest rating wins, as with any review, so one made in JellyMold since stays.
+    - **Words kept whole, however long** (the maintainer: *"import the reviews however long they are"*). The limit
+      here is raised from 700 to 100,000 characters, a guard only, for every way a review arrives — so a person's
+      long review reaches their other servers too, the app fitting what it sends to `/Info`'s `Reviews.TextCharacters`.
+      **JellyMold shows the first 700**, and still lets a person type 700: the app's change, passed to its session.
+      Because the app keeps only 700 of a longer review today, **the same review sent back cut short** — same rating,
+      same `RatedAt`, its words the start of those held — keeps its whole words here. Formatting tags in a review
+      (Letterboxd keeps bold, italics, links and quotes as HTML) are taken out, and the words are one paragraph, as
+      every review's are.
+    - **Reviews with no stars**: a rating needs half a star, so they are left out and counted, and the preview offers
+      to bring them in at half a star (the maintainer's choice, over leaving them out or allowing a review without a
+      rating, which would change the API and the app).
+    - **Films not found by title are looked up on TMDB**, through the server's own TMDb provider (decision 29), four at
+      a time, for up to four minutes a preview: one found is matched to the library by its id — it is here under
+      another title — or kept with TMDB's ids, so a rating of it meets the library's copy once there is one.
+    - **Undo takes the ratings back** — deleted as the person's own deletion would be, a marker their devices hear of —
+      unless the person has rated or deleted them since. Each review remembers the import that wrote it (schema 8 adds
+      `reviews.import_id`, cleared when the person rates or deletes it themselves, and `imports.review_candidates`), and
+      the marker an undo leaves still names the import, so importing the same file again brings the ratings back. A
+      rating the import replaced is not put back: an older one the person made, which the import's newer one won over.
+    - **On the settings page only**, for anyone, by an admin, as the other file imports are (decided 2026-11-14: no
+      import choices in the app).
 
 ### Decided 2026-12-08
 

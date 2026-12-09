@@ -123,7 +123,8 @@ public sealed class CompanionController : CompanionControllerBase
                 RecordedKinds = scope.Kinds.Select(k => k.ToString()).OrderBy(k => k).ToList(),
             },
             // How long a review's words may be (§16 idea 17), so an app can fit them to an older server: absent before
-            // this, where the limit was 280.
+            // 0.10.1, where the limit was 280; 700 to 0.14.0; from 0.15.0 a guard only, as reviews brought in from
+            // Letterboxd are kept whole (JellyMold still lets a person type 700, and shows that much).
             Reviews = new { TextCharacters = global::JellyMoldCompanion.AppData.Reviews.MaxTextCharacters },
             You = new
             {
@@ -356,7 +357,8 @@ public sealed class CompanionController : CompanionControllerBase
         new { Source = ImportSourceNames.TraktExport, Available = true, ServerWide = false, NeedsFile = true,
             Description = "A Trakt export (the history or watched JSON files)." },
         new { Source = ImportSourceNames.Letterboxd, Available = true, ServerWide = false, NeedsFile = true,
-            Description = "Letterboxd's diary.csv or watched.csv. Films only, matched by title and year." },
+            Description = "Letterboxd's export: the zip, or its diary.csv, watched.csv, ratings.csv or reviews.csv. History, "
+                + "ratings and reviews. Films only, matched by title and year, and through TMDB." },
         new { Source = ImportSourceNames.Csv, Available = true, ServerWide = false, NeedsFile = true,
             Description = "A CSV with the columns in the API document." },
     };
@@ -379,9 +381,11 @@ public sealed class CompanionController : CompanionControllerBase
     /// Reads a source and reports what importing it would add — nothing is written until it is committed. For the file
     /// sources, the request body is the file itself (at most 20 MB).
     /// </summary>
+    /// <param name="unstarredAsHalfStar">Letterboxd: bring in reviews with no stars at half a star, rather than leave them out.</param>
     [HttpPost("Imports/{source}/Preview")]
     [RequestSizeLimit(Imports.ImportService.MaxFileBytes)]
-    public async Task<ActionResult<object>> PreviewImport([FromRoute, Required] string source, [FromQuery] Guid? userId = null)
+    public async Task<ActionResult<object>> PreviewImport([FromRoute, Required] string source, [FromQuery] Guid? userId = null,
+        [FromQuery] bool unstarredAsHalfStar = false)
     {
         Guid? person = null;
         if (global::JellyMoldCompanion.Import.ImportSources.IsServerWide(source))
@@ -423,13 +427,14 @@ public sealed class CompanionController : CompanionControllerBase
         file.Position = 0;
         try
         {
-            return await _imports.Preview(source, person, file.Length > 0 ? file : null).ConfigureAwait(false);
+            return await _imports.Preview(source, person, file.Length > 0 ? file : null, unstarredAsHalfStar, HttpContext.RequestAborted)
+                .ConfigureAwait(false);
         }
         catch (global::JellyMoldCompanion.Import.ImportException e)
         {
             return Problem(StatusCodes.Status400BadRequest, e.Message);
         }
-        catch (Exception e) when (e is FormatException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is FormatException or System.Text.Json.JsonException or System.IO.InvalidDataException)
         {
             return Problem(StatusCodes.Status400BadRequest, "That file could not be read: " + e.Message);
         }
@@ -439,10 +444,17 @@ public sealed class CompanionController : CompanionControllerBase
     public async Task<ActionResult<object>> CommitImport([FromRoute, Required] Guid importId) =>
         await OnImport(importId, async () => await _imports.Commit(importId).ConfigureAwait(false)).ConfigureAwait(false);
 
-    /// <summary>Undoes an import: its entries stop counting (they are kept, marked undone), and whatever it replaced counts again.</summary>
+    /// <summary>
+    /// Undoes an import: its entries stop counting (they are kept, marked undone), and whatever it replaced counts again.
+    /// Ratings it brought in are taken back, unless the person has rated or deleted them since.
+    /// </summary>
     [HttpPost("Imports/{importId}/Undo")]
     public async Task<ActionResult<object>> UndoImport([FromRoute, Required] Guid importId) =>
-        await OnImport(importId, async () => new { Undone = await _imports.Undo(importId).ConfigureAwait(false) }).ConfigureAwait(false);
+        await OnImport(importId, async () =>
+        {
+            var undone = await _imports.Undo(importId).ConfigureAwait(false);
+            return new { Undone = undone.Viewings, ReviewsUndone = undone.Reviews };
+        }).ConfigureAwait(false);
 
     /// <summary>Something done to an existing import: allowed to its own person and to admins.</summary>
     private async Task<ActionResult<object>> OnImport(Guid importId, Func<Task<object>> action)

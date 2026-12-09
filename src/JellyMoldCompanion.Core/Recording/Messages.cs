@@ -113,6 +113,9 @@ public sealed record ImportPreviewRequest(DateTimeOffset At) : RecorderMessage(A
 
     public required IReadOnlyList<Import.ImportCandidate> Candidates { get; init; }
 
+    /// <summary>Ratings and reviews it would bring in, from a source that has them (Letterboxd, §8.5).</summary>
+    public IReadOnlyList<Import.ImportReviewCandidate> Reviews { get; init; } = [];
+
     public IReadOnlyList<string> Notes { get; init; } = [];
 
     public TaskCompletionSource<Import.ImportReport> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -129,7 +132,7 @@ public sealed record ImportCommitRequest(DateTimeOffset At, Guid ImportId) : Rec
 
 public sealed record ImportUndoRequest(DateTimeOffset At, Guid ImportId) : RecorderMessage(At), IReplyingMessage
 {
-    public TaskCompletionSource<int> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource<Import.ImportUndone> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void Fail(Exception error) => Done.TrySetException(error);
 }

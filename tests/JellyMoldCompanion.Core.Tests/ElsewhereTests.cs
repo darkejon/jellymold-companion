@@ -235,7 +235,7 @@ public class ElsewhereTests
     [InlineData("Audio", 8, null, "notRateable")]
     [InlineData("Movie", 11, null, "badRating")]
     [InlineData("Movie", null, null, "badRating")]
-    [InlineData("Movie", 8, 701, "tooLong")]
+    [InlineData("Movie", 8, Reviews.MaxTextCharacters + 1, "tooLong")]
     [InlineData("Jellyfish", 8, null, "badItem")]
     public void WhatCannotBeRatedIsRefusedWithAReason(string type, int? rating, int? words, string reason)
     {

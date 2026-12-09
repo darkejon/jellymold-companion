@@ -32,7 +32,8 @@ public sealed class ReviewsController : CompanionControllerBase
     public ReviewsController(CompanionService companion) => _companion = companion;
 
     /// <param name="Rating">1 to 10: half stars × 2, so 7 is three and a half stars.</param>
-    /// <param name="Text">A few words, or null: one paragraph (line breaks become spaces), at most 700 characters.</param>
+    /// <param name="Text">A few words, or null: one paragraph (line breaks become spaces), at most <c>/Info</c>'s
+    /// <c>Reviews.TextCharacters</c>.</param>
     /// <param name="RatedAt">When the person rated it, by their device's clock, in UTC. Now when left out.</param>
     public sealed record ReviewRequest(int? Rating, string? Text, DateTime? RatedAt);
 
@@ -69,7 +70,8 @@ public sealed class ReviewsController : CompanionControllerBase
     /// </summary>
     [HttpPost("Reviews")]
     [Consumes(MediaTypeNames.Application.Json)]
-    [RequestSizeLimit(4 * 1024 * 1024)]
+    // 200 reviews; one brought in from Letterboxd may be long (Reviews.MaxTextCharacters).
+    [RequestSizeLimit(32 * 1024 * 1024)]
     public async Task<ActionResult<object>> PutTitles([FromBody, Required] TitleReviewsRequest request)
     {
         if (CallerId is not { } user)
@@ -115,7 +117,8 @@ public sealed class ReviewsController : CompanionControllerBase
     /// </summary>
     [HttpPut("Items/{itemId}/Review")]
     [Consumes(MediaTypeNames.Application.Json)]
-    [RequestSizeLimit(64 * 1024)]
+    // Room for the longest words a review keeps (Reviews.MaxTextCharacters), at four bytes a character.
+    [RequestSizeLimit(1024 * 1024)]
     public async Task<ActionResult<Review>> Put([FromRoute, Required] Guid itemId, [FromBody, Required] ReviewRequest request)
     {
         if (CallerId is not { } user)

@@ -171,14 +171,14 @@
                     </div>
                     <div class="selectContainer">
                         <select is="emby-select" id="jmcImportSource" label="From">
-                            <option value="letterboxd">Letterboxd diary.csv or watched.csv</option>
+                            <option value="letterboxd">Letterboxd export: the zip, or one of its CSV files</option>
                             <option value="trakt-export">Trakt export (JSON)</option>
                             <option value="csv">A CSV in the documented format</option>
                             <option value="jellyfin">Jellyfin's watch state, again</option>
                         </select>
                     </div>
                     <div class="inputContainer">
-                        <input type="file" id="jmcImportFile" accept=".csv,.json,text/csv,application/json">
+                        <input type="file" id="jmcImportFile" accept=".zip,.csv,.json,application/zip,text/csv,application/json">
                     </div>
                     <button is="emby-button" type="button" id="jmcImportPreview" class="raised emby-button"><span>Show what it would add</span></button>
                     <div id="jmcPreview" class="fieldDescription" style="margin-top: 1em;"></div>
@@ -370,7 +370,27 @@
                 if (report.Duplicates) { parts.push(report.Duplicates + ' already recorded from a better source'); }
                 if (report.AfterCutover) { parts.push(report.AfterCutover + ' after recording began (already recorded live)'); }
                 if (report.Unmatched) { parts.push(report.Unmatched + ' not in this library, kept with their titles'); }
-                return parts.length ? parts.join(', ') + '.' : 'Nothing to add.';
+                const viewings = parts.length ? parts.join(', ') + '.' : '';
+                const ratings = describeRatings(report, done);
+                return [viewings, ratings].filter(Boolean).join(' ') || 'Nothing to add.';
+            }
+
+            // Ratings and reviews (Letterboxd): written, or a preview's to write, and what was left as it is.
+            function describeRatings(report, done) {
+                if (!report.ReviewRows) { return ''; }
+                const parts = [];
+                parts.push((report.Reviews || 0) + (report.Reviews === 1 ? ' rating' : ' ratings') + (done ? ' added' : ' to add'));
+                if (report.ReviewsAtHalfStar) { parts.push(report.ReviewsAtHalfStar + ' of them at half a star'); }
+                if (report.ReviewsNotInLibrary) { parts.push(report.ReviewsNotInLibrary + ' of films not in this library'); }
+                if (report.ReviewsAlreadyHere) { parts.push(report.ReviewsAlreadyHere + ' already here'); }
+                if (report.ReviewsNewerHere) { parts.push(report.ReviewsNewerHere + ' where a newer rating is here already'); }
+                if (report.ReviewsWithoutStars) { parts.push(report.ReviewsWithoutStars + ' reviews with no stars left out'); }
+                return 'Ratings and reviews: ' + parts.join(', ') + '.';
+            }
+
+            function stars(rating) {
+                if (!rating) { return 'no stars'; }
+                return '★'.repeat(Math.floor(rating / 2)) + (rating % 2 ? '½' : '');
             }
 
             function element(tag, text) {
@@ -382,7 +402,7 @@
             function showPreview(report) {
                 const box = page.querySelector('#jmcPreview');
                 box.innerHTML = '';
-                box.appendChild(element('p', report.Rows + ' rows read. ' + describe(report)));
+                box.appendChild(element('p', (report.ReviewRows && !report.Rows ? '' : report.Rows + ' rows read. ') + describe(report)));
                 (report.Notes || []).forEach(function (note) { box.appendChild(element('p', note)); });
                 if (report.Sample && report.Sample.length) {
                     const list = element('ul');
@@ -391,7 +411,31 @@
                     });
                     box.appendChild(list);
                 }
-                if (report.New || report.Replaces) {
+                if (report.ReviewSample && report.ReviewSample.length) {
+                    const list = element('ul');
+                    report.ReviewSample.slice(0, 12).forEach(function (row) {
+                        list.appendChild(element('li', row.Title + ' — ' + stars(row.Rating) + (row.Words ? ' — “' + row.Words + '”' : '') + ' — ' + row.Outcome));
+                    });
+                    box.appendChild(list);
+                }
+                // A rating needs at least half a star: reviews with none are left out, unless the person asks for them.
+                if (lastPreview && (report.ReviewsWithoutStars || report.ReviewsAtHalfStar)) {
+                    const halfStar = !report.ReviewsWithoutStars;
+                    const count = report.ReviewsWithoutStars || report.ReviewsAtHalfStar;
+                    const offer = element('button');
+                    offer.type = 'button';
+                    offer.className = 'raised emby-button';
+                    offer.style.marginRight = '1em';
+                    const reviews = count === 1 ? ' review' : ' reviews';
+                    offer.appendChild(element('span', halfStar
+                        ? 'Leave out the ' + count + reviews + ' with no stars'
+                        : 'Bring in the ' + count + reviews + ' with no stars at half a star'));
+                    offer.addEventListener('click', function () {
+                        preview(lastPreview.source, lastPreview.userId, lastPreview.file, !halfStar);
+                    });
+                    box.appendChild(offer);
+                }
+                if (report.New || report.Replaces || report.Reviews) {
                     const go = element('button');
                     go.type = 'button';
                     go.className = 'raised button-submit emby-button';
@@ -420,8 +464,13 @@
                 }
             }
 
-            function preview(source, userId, file) {
+            // The last file previewed, so a choice about it (half a star) can be shown again without choosing it again.
+            let lastPreview = null;
+
+            function preview(source, userId, file, unstarredAsHalfStar) {
                 const query = userId ? { userId: userId } : {};
+                if (unstarredAsHalfStar) { query.unstarredAsHalfStar = true; }
+                lastPreview = { source: source, userId: userId, file: file };
                 Dashboard.showLoadingMsg();
                 fetch(ApiClient.getUrl('JellyMold/v1/Imports/' + source + '/Preview', query), {
                     method: 'POST',
@@ -460,7 +509,7 @@
                             undo.addEventListener('click', function () {
                                 // Jellyfin's confirm (10.10 and 12) answers through the function it is given, and returns
                                 // nothing: waiting on what it returns meant Undo never happened.
-                                Dashboard.confirm('Its entries stop counting. They are kept, marked as undone, and anything it replaced counts again. Anything played since still counts.',
+                                Dashboard.confirm('Its entries stop counting. They are kept, marked as undone, and anything it replaced counts again. Anything played since still counts. Ratings it brought in are removed, unless they have been changed since.',
                                     'Undo this import?', function (yes) {
                                         if (!yes) {
                                             return;
