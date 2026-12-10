@@ -38,7 +38,7 @@ public sealed class PrepareSubtitlesTask : IScheduledTask
 
     public string Key => "JellyMoldCompanionSubtitles";
 
-    public string Description => "Extracts the embedded subtitles of newly added films and episodes ahead of time, so they appear at once the first time they are chosen. Does nothing if switched off in JellyMold Companion's settings.";
+    public string Description => "Extracts the embedded subtitles of newly added movies and episodes ahead of time, so they appear at once the first time they are chosen. Does nothing if switched off in JellyMold Companion's settings.";
 
     public string Category => "JellyMold Companion";
 

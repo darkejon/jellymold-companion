@@ -37,7 +37,7 @@ public sealed class RatingsController : CompanionControllerBase
         var item = _library.GetItemById(itemId);
         if (!RatingsFetcher.IsRateable(item))
         {
-            return Problem(StatusCodes.Status404NotFound, "Ratings are kept for films and series. There is no such film or series.");
+            return Problem(StatusCodes.Status404NotFound, "Ratings are kept for movies and shows. There is no such movie or show.");
         }
 
         if (_fetcher.Queries.ForItem(itemId) is { } found)

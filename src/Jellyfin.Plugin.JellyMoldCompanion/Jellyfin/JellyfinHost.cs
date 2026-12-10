@@ -100,7 +100,7 @@ public sealed class JellyfinHost : ILibraryFacts
                 return (snapshot, null);
 
             default:
-                return (null, "Films, episodes, seasons and series can be rated, and nothing else.");
+                return (null, "Movies, episodes, seasons and shows can be rated, and nothing else.");
         }
     }
 

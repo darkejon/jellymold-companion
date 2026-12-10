@@ -30,7 +30,7 @@ public sealed class FetchRatingsTask : IScheduledTask
 
     public string Key => "JellyMoldCompanionRatings";
 
-    public string Description => "Fetches films' and series' ratings (IMDb, Rotten Tomatoes, Letterboxd and more) from MDBList, so JellyMold can show the one each viewer prefers. Needs an MDBList API key in JellyMold Companion's settings; never uses more than half the key's daily allowance.";
+    public string Description => "Fetches movies' and shows' ratings (IMDb, Rotten Tomatoes, Letterboxd and more) from MDBList, so JellyMold can show the one each viewer prefers. Needs an MDBList API key in JellyMold Companion's settings; never uses more than half the key's daily allowance.";
 
     public string Category => "JellyMold Companion";
 

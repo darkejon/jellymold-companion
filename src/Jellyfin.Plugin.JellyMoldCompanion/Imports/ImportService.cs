@@ -97,14 +97,14 @@ public sealed class ImportService : IHostedService, IDisposable
         var none = new Dictionary<string, string>();
         var missing = export.Films().Where(f => library.Film(none, f.Title, f.Year) is null).ToList();
 
-        var notes = new List<string> { "Letterboxd gives no provider ids, so films are matched by title and year." };
+        var notes = new List<string> { "Letterboxd gives no provider ids, so movies are matched by title and year." };
         var found = new LetterboxdTitles.Found(new Dictionary<string, IReadOnlyDictionary<string, string>>(), 0, 0, false, 0);
         if (missing.Count > 0 && _titles.Offering)
         {
             found = await LetterboxdTitles.IdentifyAsync(_titles, missing, LookupsAtOnce, LookupBudget, token).ConfigureAwait(false);
             var inLibrary = found.Ids.Count(f => library.Film(f.Value, null, null) is not null);
             notes.Add(found.Unavailable
-                ? "TMDB could not be asked, so films not found here by title are kept with their title alone."
+                ? "TMDB could not be asked, so movies not found here by title are kept with their title alone."
                 : $"{missing.Count} not found here by title were looked up on TMDB: {found.Ids.Count} found"
                   + (inLibrary > 0 ? $", {inLibrary} of them in this library under another title." : "."));
             if (found.NotAsked > 0 && !found.Unavailable)
@@ -118,7 +118,7 @@ public sealed class ImportService : IHostedService, IDisposable
         }
         else if (missing.Count > 0)
         {
-            notes.Add("This server's TMDb provider could not be found, so films not found here by title are kept with their title alone.");
+            notes.Add("This server's TMDb provider could not be found, so movies not found here by title are kept with their title alone.");
         }
 
         var (viewings, reviews) = LetterboxdSource.Build(export, person.Id, person.Name, library, found.Ids, Rules,

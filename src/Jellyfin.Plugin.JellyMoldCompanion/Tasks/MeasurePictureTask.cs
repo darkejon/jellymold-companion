@@ -31,7 +31,7 @@ public sealed class MeasurePictureTask : IScheduledTask
 
     public string Key => "JellyMoldCompanionPictureCrop";
 
-    public string Description => "Measures the black bars built into the picture of films and episodes, so JellyMold opens them already cropped. Up to two hours a night, newest first. Does nothing if switched off in JellyMold Companion's settings.";
+    public string Description => "Measures the black bars built into the picture of movies and episodes, so JellyMold opens them already cropped. Up to two hours a night, newest first. Does nothing if switched off in JellyMold Companion's settings.";
 
     public string Category => "JellyMold Companion";
 

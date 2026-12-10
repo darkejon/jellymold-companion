@@ -3,6 +3,14 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **"Movie", never "film", wherever Companion shows text to people**, as JellyMold now does: on the stats page on the
+  web (*Movies*, *Top movies*, *Latest movies*, *All · Movies · Shows*, *Movies and episodes you started but did not
+  finish*), on the settings page, in Jellyfin's scheduled tasks and the Letterboxd import's notes, and in the messages
+  an app may show (*Movies, episodes, seasons and shows can be rated, and nothing else*). Those messages, and the
+  ratings task's description, say show where they said series. Log lines and the API's names are unchanged.
+
 ## 0.17.0 — 2026-12-10 (builds 10.0.17.0 and 12.0.17.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.17.0

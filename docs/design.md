@@ -1353,8 +1353,10 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     - **The maintainer's words, the same day, as the app's** (its `ffcf234`): a whole programme is a **show**, then its
       **seasons** and **episodes** — never "series", "programme" or "TV" on the page, and "show or film" where it can be
       either. *Shows finished*, *Shows*, *Top shows*, *All · Films · Shows*. 0.16.0 said series and TV; 0.17.0 says
-      show. The API's names (`Series`, `SeriesRow`) are code and stay. "Film" or "movie" is not
-      decided yet; the page says film.
+      show. The API's names (`Series`, `SeriesRow`) are code and stay. **Movie, never film** (the maintainer's call later the
+      same day, reversing the app's long use of "film"): every word Companion shows a person — the stats page, the
+      settings page, the scheduled tasks, the import's notes, the messages an app may show — says movie; ids, anchors,
+      the API's names (`Films`, `FilmRow`) and log lines do not change.
     - **Include unfinished** (the maintainer's call, the same day, as the app's `HistoryUnfinishedToggle`): a switch
       under the summary beneath the calendar and the chart, on by default. On, it counts every film and episode started,
       as the calendar and the chart show them; off, only those finished on their day, as the stats count — and the

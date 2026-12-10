@@ -37,7 +37,7 @@ public sealed class PictureCropController : CompanionControllerBase
     {
         if (_measurer.Target(itemId, mediaSourceId) is not { } target)
         {
-            return Problem(StatusCodes.Status404NotFound, "There is no such film, episode or video with a file the plugin can measure.");
+            return Problem(StatusCodes.Status404NotFound, "There is no such movie, episode or video with a file the plugin can measure.");
         }
 
         if (_measurer.Current(target) is { } crop)
@@ -89,7 +89,7 @@ public sealed class PictureCropController : CompanionControllerBase
 
         if (_measurer.Target(itemId, request.MediaSourceId) is not { } target)
         {
-            return Problem(StatusCodes.Status404NotFound, "There is no such film, episode or video with a file the plugin can measure.");
+            return Problem(StatusCodes.Status404NotFound, "There is no such movie, episode or video with a file the plugin can measure.");
         }
 
         // Kept in the file's own frame, whatever frame the app measured in (a decoded picture, or shares of 10000), so

@@ -13,8 +13,9 @@
   (StatsPeriod.swift, StatsShareCard.swift, HistoryCalendarView.swift, HistoryChartView.swift): this month, this year or
   all time for the whole page; a picture of the figures to share; and the watch history a day at a time.
 
-  The maintainer's words, as the app's (2026-12-10): a whole programme is a show, then its seasons and episodes — never
-  "series" or "TV" on the page; "show or film" where it can be either. The API's own names (Series, SeriesRow) stay.
+  The maintainer's words, as the app's (2026-12-10): Show, Season, Episode and Movie — never "series", "programme", "TV"
+  or "film" on the page; "show or movie" where it can be either. The API's own names (Series, SeriesRow, Films) and the
+  page's ids and anchors stay.
 */
 'use strict';
 
@@ -281,7 +282,7 @@
     }
   }
 
-  /** "this month", "this year", "last year", "yet": a switch with nothing to add says "No films watched this month". */
+  /** "this month", "this year", "last year", "yet": a switch with nothing to add says "No movies watched this month". */
   const periodPhrase = period => ({ thisMonth: 'this month', thisYear: 'this year', lastYear: 'last year' })[period] || 'yet';
 
   /** "No media watched in December so far.", for a period with nothing in it. */
@@ -479,7 +480,7 @@
     return h('section', { class: 'hero placeholder', 'aria-busy': 'true' },
       h('h2', null, cardTitle()),
       h('div', { class: 'rule' }),
-      figures([{ value: '–', below: 'Films' }, { value: '–', below: 'Episodes' }, { value: '–', below: 'Shows finished' }]));
+      figures([{ value: '–', below: 'Movies' }, { value: '–', below: 'Episodes' }, { value: '–', below: 'Shows finished' }]));
   }
 
   /** "Watched", or "Watched this month": the app's card title, the period in it. */
@@ -577,7 +578,7 @@
         : 'Nothing watched here yet.'));
     } else {
       card.push(figures([
-        { value: number.format(films.Watched), below: 'Films' },
+        { value: number.format(films.Watched), below: 'Movies' },
         { value: number.format(episodes.Watched), below: 'Episodes' },
         { value: number.format(series.Finished), below: 'Shows finished' },
       ]));
@@ -612,19 +613,19 @@
       ]));
     }
 
-    // Films: the time, the latest five, and More.
+    // Movies: the time, the latest five, and More.
     if (films.Recent.length) {
       const items = [];
       if (films.CreditedSeconds > 0 && films.AverageRuntimeSeconds && films.Longest && films.Longest.RuntimeSeconds) {
         items.push(h('li', null, figures([
           { above: 'Total', value: figure(films.CreditedSeconds), below: 'Watch time' },
-          { above: 'Average', value: figure(films.AverageRuntimeSeconds), below: 'Film duration' },
+          { above: 'Average', value: figure(films.AverageRuntimeSeconds), below: 'Movie duration' },
           { above: 'Longest', value: figure(films.Longest.RuntimeSeconds), below: films.Longest.Item.Name },
         ], true)));
       }
       items.push(...films.Recent.map(filmRow));
       if (films.Watched + films.UnderWay > LIST_SHOWN) items.push(moreRow('#films'));
-      left.push(section('s-films', 'Films', items));
+      left.push(section('s-films', 'Movies', items));
     }
 
     // Shows: the time, the latest five, and More.
@@ -661,7 +662,7 @@
     const years = (summary.ByYear || []).filter(y => y.Viewings > 0).sort((a, b) => b.Year - a.Year);
     if (years.length > 1) {
       right.push(section('s-years', 'By year', years.map(y => stat('calendar', String(y.Year),
-        y.Viewings === 1 ? '1 film or episode watched' : `${number.format(y.Viewings)} films and episodes watched`,
+        y.Viewings === 1 ? '1 movie or episode watched' : `${number.format(y.Viewings)} movies and episodes watched`,
         figure(y.CreditedSeconds)))));
     }
 
@@ -688,8 +689,8 @@
 
   const ORDERS = {
     films: [
-      ['recent', 'Most recent', n => `${plural(n, 'film', 'films')}, most recently watched first`],
-      ['title', 'A to Z', n => `${plural(n, 'film', 'films')}, A to Z`],
+      ['recent', 'Most recent', n => `${plural(n, 'movie', 'movies')}, most recently watched first`],
+      ['title', 'A to Z', n => `${plural(n, 'movie', 'movies')}, A to Z`],
     ],
     series: [
       ['recent', 'Most recent', n => `${plural(n, 'show', 'shows')}, most recently watched first`],
@@ -702,7 +703,7 @@
 
   /** Every film, or every series, on a page of its own, in the order chosen. */
   async function everything(kind) {
-    const title = kind === 'films' ? 'Films' : 'Shows';
+    const title = kind === 'films' ? 'Movies' : 'Shows';
     document.title = `${title} · JellyMold stats`;
     const back = backLink();
     // The page's period, named: "December 2026", with whose they are for someone else's.
@@ -920,7 +921,7 @@
       switches.replaceChildren(...CARD_SECTIONS.map(section => {
         const reason = content.reason(section);
         const name = section === 'films' && chosen.has('ratings') && content.topFilmsByRating.some(l => l.halfStars != null)
-          ? 'Top films' : { ratings: 'Ratings', series: 'Top shows', films: 'Latest films', streaks: 'Streaks' }[section];
+          ? 'Top movies' : { ratings: 'Ratings', series: 'Top shows', films: 'Latest movies', streaks: 'Streaks' }[section];
         const box = h('input', { type: 'checkbox', checked: chosen.has(section) && !reason, disabled: Boolean(reason), onchange: event => {
           const now = cardChoices();
           if (event.target.checked) now.add(section); else now.delete(section);
@@ -1090,7 +1091,7 @@
       // Named rather than relative: a shared picture is looked at later, when "this month" is wrong.
       title: period === 'allTime' ? 'Watched, all time' : `Watched in ${label}`,
       figures: [
-        counted(summary.Films.Watched, 'Film', 'Films'),
+        counted(summary.Films.Watched, 'Movie', 'Movies'),
         counted(summary.Episodes.Watched, 'Episode', 'Episodes'),
         counted(summary.Series.Finished, 'Shows finished', 'Shows finished'),
       ],
@@ -1103,12 +1104,12 @@
       topFilmsByRating: rankedByStars(allFilms),
       bestSeries: topRatedSeries(ratings),
       bestFilm: bestFilm ? { name: bestFilm.title, detail: '', halfStars: bestFilm.halfStars, top: true } : null,
-      shareLine: `${label} on JellyMold: ${plural(summary.Films.Watched, 'film', 'films')}, `
+      shareLine: `${label} on JellyMold: ${plural(summary.Films.Watched, 'movie', 'movies')}, `
         + `${plural(summary.Episodes.Watched, 'episode', 'episodes')}, ${figure(watchTime)} watched`,
       reason(section) {
         switch (section) {
           case 'series': return topSeries.length ? null : `No shows watched ${phrase}`;
-          case 'films': return latestFilms.length ? null : `No films watched ${phrase}`;
+          case 'films': return latestFilms.length ? null : `No movies watched ${phrase}`;
           case 'streaks': return streak ? null : `No streak ${phrase}`;
           case 'ratings':
             return average || [...topSeries, ...latestFilms].some(l => l.halfStars != null) ? null : `Nothing rated ${phrase}`;
@@ -1471,7 +1472,7 @@
     } else {
       // Top films once ratings order them and one of them is rated; Latest films otherwise.
       const byStars = ratingsOn && content.topFilmsByRating.some(l => l.halfStars != null);
-      title = byStars ? 'Top films' : 'Latest films';
+      title = byStars ? 'Top movies' : 'Latest movies';
       ranked = crowned(byStars ? content.topFilmsByRating : content.latestFilms, content.bestFilm);
     }
     const rows = ranked.lines.map(line => listRow(ctx, line, ratingsOn, x, width));
@@ -1635,7 +1636,7 @@
         write(localStorage, HISTORY_VIEW, value);
         redrawHistory();
       }),
-      segmented('Films or shows', [['all', 'All'], ['films', 'Films'], ['tv', 'Shows']], filter, value => {
+      segmented('Movies or shows', [['all', 'All'], ['films', 'Movies'], ['tv', 'Shows']], filter, value => {
         write(localStorage, HISTORY_SHOWS, value);
         redrawHistory();
       }));
@@ -1700,10 +1701,10 @@
     return parts;
   }
 
-  /** "Films only" or "Shows only", with a way back to everything, while the choice narrows what is counted. */
+  /** "Movies only" or "Shows only", with a way back to everything, while the choice narrows what is counted. */
   function filterNote(filter) {
     if (filter === 'all') return null;
-    return h('p', { class: 'filter-note' }, h('span', null, filter === 'films' ? 'Films only' : 'Shows only'),
+    return h('p', { class: 'filter-note' }, h('span', null, filter === 'films' ? 'Movies only' : 'Shows only'),
       h('button', { type: 'button', class: 'link-button', onclick: () => {
         write(localStorage, HISTORY_SHOWS, 'all');
         redrawHistory();
@@ -2093,11 +2094,11 @@
     return `${Math.round(Math.abs(change) * 100)}% ${change > 0 ? 'more' : 'less'} than your usual ${usual} a week`;
   }
 
-  const countedWord = filter => ({ all: 'films and episodes', films: 'films', tv: 'episodes' })[filter];
+  const countedWord = filter => ({ all: 'movies and episodes', films: 'movies', tv: 'episodes' })[filter];
 
   function summaryFigures(summary, filter) {
     const list = [];
-    if (filter !== 'tv') list.push({ value: number.format(summary.films), below: summary.films === 1 ? 'Film' : 'Films' });
+    if (filter !== 'tv') list.push({ value: number.format(summary.films), below: summary.films === 1 ? 'Movie' : 'Movies' });
     if (filter !== 'films') {
       list.push({ value: number.format(summary.shows), below: summary.shows === 1 ? 'Show' : 'Shows' });
       list.push({ value: number.format(summary.episodes), below: summary.episodes === 1 ? 'Episode' : 'Episodes' });
@@ -2130,7 +2131,7 @@
     } });
     return h('div', { class: 'unfinished' },
       h('label', { class: 'toggle' }, h('span', null, 'Include unfinished'), box, h('span', { class: 'toggle-track', 'aria-hidden': 'true' })),
-      h('p', null, 'Films and episodes you started but did not finish. Stats counts only finished ones.'));
+      h('p', null, 'Movies and episodes you started but did not finish. Stats counts only finished ones.'));
   }
 
   /** The Share button at the foot of the calendar and the chart, in the page rather than pinned. */
@@ -2192,7 +2193,7 @@
       const rateLine = {
         height: rateMetrics.line,
         draw(top) {
-          // "**4.2** films and episodes a week": the figure bold, the words regular, centred together.
+          // "**4.2** movies and episodes a week": the figure bold, the words regular, centred together.
           const words = ` ${countedWord(filter)} a week`;
           let size = 20;
           const measure = () => {

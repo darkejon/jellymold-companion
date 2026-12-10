@@ -438,7 +438,7 @@ public sealed class CompanionController : CompanionControllerBase
             Description = "A Trakt export (the history or watched JSON files)." },
         new { Source = ImportSourceNames.Letterboxd, Available = true, ServerWide = false, NeedsFile = true,
             Description = "Letterboxd's export: the zip, or its diary.csv, watched.csv, ratings.csv or reviews.csv. History, "
-                + "ratings and reviews. Films only, matched by title and year, and through TMDB." },
+                + "ratings and reviews. Movies only, matched by title and year, and through TMDB." },
         new { Source = ImportSourceNames.Csv, Available = true, ServerWide = false, NeedsFile = true,
             Description = "A CSV with the columns in the API document." },
     };

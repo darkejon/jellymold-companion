@@ -80,7 +80,7 @@ public sealed class TitleLookup : ITitleSource
         }
         catch (Exception e) when (!token.IsCancellationRequested)
         {
-            throw Failed(e, kind == TitleKind.Movie ? "search for films" : "search for shows");
+            throw Failed(e, kind == TitleKind.Movie ? "search for movies" : "search for shows");
         }
     }
 

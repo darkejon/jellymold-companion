@@ -101,14 +101,14 @@ public static class Reviews
         {
             if (item.ItemId != itemId || !Kinds.Contains(item.Kind))
             {
-                throw new AppDataException("Films, episodes, seasons and series can be rated, and nothing else.");
+                throw new AppDataException("Movies, episodes, seasons and shows can be rated, and nothing else.");
             }
 
             s.UpsertMedia(item, now);
         }
         else if (!Known(s, userId, itemId))
         {
-            throw new AppDataException("There is no such film, episode, season or series here.", notFound: true);
+            throw new AppDataException("There is no such movie, episode, season or show here.", notFound: true);
         }
 
         return Save(s, userId, itemId, rating, text, at, now, importId: null);

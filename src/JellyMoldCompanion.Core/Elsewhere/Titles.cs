@@ -98,7 +98,7 @@ public static class Titles
                 {
                     if (ids.Count == 0)
                     {
-                        problem = "An episode needs its series (a name or provider ids), season and episode number.";
+                        problem = "An episode needs its show (a name or provider ids), season and episode number.";
                         return null;
                     }
 

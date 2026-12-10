@@ -45,7 +45,7 @@
 
                 <div class="verticalSection">
                     <h3 class="sectionTitle">What to record</h3>
-                    <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="RecordMovies"><span>Films</span></label></div>
+                    <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="RecordMovies"><span>Movies</span></label></div>
                     <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="RecordEpisodes"><span>Episodes</span></label></div>
                     <div class="checkboxContainer"><label><input is="emby-checkbox" type="checkbox" id="RecordVideos"><span>Other videos</span></label></div>
                     <!-- Music and audiobooks are still recorded, but their settings are not shown until an app plays them
@@ -65,7 +65,7 @@
                     <h3 class="sectionTitle">Counting</h3>
                     <div id="jmcCompletion" class="fieldDescription"></div>
                     <div class="inputContainer">
-                        <input is="emby-input" type="number" id="MinimumVideoSeconds" min="0" max="3600" label="Shortest film or episode play that counts (seconds)">
+                        <input is="emby-input" type="number" id="MinimumVideoSeconds" min="0" max="3600" label="Shortest movie or episode play that counts (seconds)">
                     </div>
                     <div class="fieldDescription">Shorter plays are still kept, with their seconds; they just don't count as watching.</div>
                     <div class="inputContainer">
@@ -84,13 +84,13 @@
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label><input is="emby-checkbox" type="checkbox" id="PrepareSubtitles"><span>Prepare subtitles ahead of time</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">Each night, extracts the embedded subtitles of newly added films and episodes,
+                        <div class="fieldDescription checkboxFieldDescription">Each night, extracts the embedded subtitles of newly added movies and episodes,
                             so they appear at once the first time they are chosen. Jellyfin keeps what it extracts, picture-based subtitles included,
-                            which can take tens of megabytes a film.</div>
+                            which can take tens of megabytes a movie.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
                         <label><input is="emby-checkbox" type="checkbox" id="MeasurePictureCrop"><span>Measure black bars</span></label>
-                        <div class="fieldDescription checkboxFieldDescription">Measures the black bars built into the picture of widescreen films
+                        <div class="fieldDescription checkboxFieldDescription">Measures the black bars built into the picture of widescreen movies
                             and episodes, so JellyMold opens them already cropped, the first time too. It looks at one frame at a time, at low
                             priority: new files a few minutes after they arrive, and the rest of the library for up to two hours a night from 01:00.
                             <span id="jmcCropNote"></span></div>
@@ -105,7 +105,7 @@
                             MyAnimeList and Rotten Tomatoes' audience score, as well as the two Jellyfin keeps. Make a free account at
                             <a is="emby-linkbutton" class="button-link" href="https://mdblist.com" target="_blank" rel="noopener">mdblist.com</a>
                             and copy the API key from its Preferences page. A free key allows 1,000 requests a day; the plugin uses at most
-                            half, and a hundred titles go in each request, so a library of a thousand films takes ten. Only films' and
+                            half, and a hundred titles go in each request, so a library of a thousand movies takes ten. Only movies' and
                             shows' ids are sent to MDBList, never who watches what. <span id="jmcRatingsNote"></span></div>
                     </div>
                     <div class="checkboxContainer">
@@ -381,7 +381,7 @@
                 const parts = [];
                 parts.push((report.Reviews || 0) + (report.Reviews === 1 ? ' rating' : ' ratings') + (done ? ' added' : ' to add'));
                 if (report.ReviewsAtHalfStar) { parts.push(report.ReviewsAtHalfStar + ' of them at half a star'); }
-                if (report.ReviewsNotInLibrary) { parts.push(report.ReviewsNotInLibrary + ' of films not in this library'); }
+                if (report.ReviewsNotInLibrary) { parts.push(report.ReviewsNotInLibrary + ' of movies not in this library'); }
                 if (report.ReviewsAlreadyHere) { parts.push(report.ReviewsAlreadyHere + ' already here'); }
                 if (report.ReviewsNewerHere) { parts.push(report.ReviewsNewerHere + ' where a newer rating is here already'); }
                 if (report.ReviewsWithoutStars) { parts.push(report.ReviewsWithoutStars + ' reviews with no stars left out'); }
