@@ -175,6 +175,160 @@ public class SummaryTests
     }
 }
 
+/// <summary>This month, this year, all time (2026-12-10): JellyMold's periods, counted as the app counts them.</summary>
+public class PeriodTests
+{
+    private sealed class Library : ILibraryFacts
+    {
+        public int? EpisodesInSeries(Guid seriesId) => 2;
+
+        public Guid? LastFileOfBook(Guid albumId) => null;
+    }
+
+    private static readonly DateTimeOffset November = new(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset December = new(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset January = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private static readonly StatsPeriod ThisMonth = new(December, January);
+    private static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+
+    private static void Watch(Harness h, MediaSnapshot item, DateTimeOffset at, double seconds)
+    {
+        h.Start(item, at, 0);
+        h.Stop(item, h.Play(item, at, 0, seconds, step: 60), seconds);
+    }
+
+    private static Summary Summary(Harness h, StatsPeriod period = default) =>
+        new HistoryQueries(h.Database).Summary(Harness.Jon.Id, TimeZoneInfo.Utc, 5, new Library(), Now, period);
+
+    [Fact]
+    public void AMonthCountsWhatWasWatchedInIt()
+    {
+        using var h = new Harness();
+        var earlier = Harness.Film(minutes: 100, id: Guid.NewGuid(), tmdb: "1");
+        var later = Harness.Film(minutes: 90, id: Guid.NewGuid(), tmdb: "2");
+        var e1 = Harness.Episode(minutes: 40, id: Guid.NewGuid(), episode: 1);
+        var e2 = Harness.Episode(minutes: 40, id: Guid.NewGuid(), episode: 2);
+        Watch(h, earlier, November.AddDays(10).AddHours(20), 6000);
+        Watch(h, e1, November.AddDays(12).AddHours(20), 2400);
+        Watch(h, later, December.AddDays(3).AddHours(20), 5400);
+        Watch(h, e2, December.AddDays(4).AddHours(20), 2400);
+
+        var month = Summary(h, ThisMonth);
+
+        Assert.Equal(1, month.Films.Watched);
+        Assert.Equal("2", Assert.Single(month.Films.Recent).Item.ProviderIds["Tmdb"]);
+        Assert.Equal(5400, month.Films.CreditedSeconds, 1);
+        Assert.Equal(1, month.Episodes.Watched);
+        Assert.Equal(5400 + 2400, month.Total.CreditedSeconds, 1);
+        Assert.Equal(2, month.Recent.Count);
+        Assert.Equal(2, Summary(h).Films.Watched);
+    }
+
+    [Fact]
+    public void ASeriesKeepsItsWholeProgressInAMonth()
+    {
+        using var h = new Harness();
+        var e1 = Harness.Episode(minutes: 40, id: Guid.NewGuid(), episode: 1);
+        var e2 = Harness.Episode(minutes: 40, id: Guid.NewGuid(), episode: 2);
+        Watch(h, e1, November.AddDays(12).AddHours(20), 2400);
+        Watch(h, e2, December.AddDays(4).AddHours(20), 2400);
+
+        var series = Assert.Single(Summary(h, ThisMonth).Series.Recent);
+
+        // Both episodes of the two: finished, though only one was this month's. Its time is the month's.
+        Assert.Equal(2, series.EpisodesWatched);
+        Assert.True(series.Finished);
+        Assert.Equal(2400, series.CreditedSeconds, 1);
+        Assert.Equal(1, Summary(h, ThisMonth).Series.Finished);
+    }
+
+    [Fact]
+    public void AFilmFinishedAfterMidnightOnTheFirstIsTheNewMonths()
+    {
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 120);
+        // Started at 22:30 on 30 November, finished at 00:30 on 1 December: one date, its finish; never split.
+        Watch(h, film, December.AddHours(-1.5), 7200);
+
+        Assert.Equal(1, Summary(h, ThisMonth).Films.Watched);
+        Assert.Equal(7200, Summary(h, ThisMonth).Films.CreditedSeconds, 1);
+        Assert.Equal(0, Summary(h, new StatsPeriod(November, December)).Films.Watched);
+    }
+
+    [Fact]
+    public void StreaksInAMonthCountOnlyItsDays()
+    {
+        using var h = new Harness();
+        for (var day = -2; day < 3; day++)
+        {
+            Watch(h, Harness.Film(minutes: 30, id: Guid.NewGuid(), tmdb: $"s{day + 10}"), December.AddDays(day).AddHours(20), 1800);
+        }
+
+        Assert.Equal(5, Summary(h).Streaks.LongestDays);
+        Assert.Equal(3, Summary(h, ThisMonth).Streaks.LongestDays);
+        Assert.Equal(new DateOnly(2026, 12, 1), Summary(h, ThisMonth).Streaks.LongestFrom);
+    }
+
+    [Fact]
+    public void AnUndatedTickIsInNoPeriodButInAllTime()
+    {
+        var undated = DateTimeOffset.FromUnixTimeMilliseconds(0);
+        Assert.True(default(StatsPeriod).Contains(undated));
+        Assert.False(new StatsPeriod(null, January).Contains(undated));
+        Assert.False(ThisMonth.Contains(November));
+        Assert.True(ThisMonth.Contains(December));
+        Assert.False(ThisMonth.Contains(January));
+    }
+
+    [Fact]
+    public void TheFilmsAndSeriesListsTakeThePeriodToo()
+    {
+        using var h = new Harness();
+        var queries = new HistoryQueries(h.Database);
+        Watch(h, Harness.Film(minutes: 30, id: Guid.NewGuid(), tmdb: "1"), November.AddDays(5).AddHours(20), 1800);
+        Watch(h, Harness.Film(minutes: 30, id: Guid.NewGuid(), tmdb: "2"), December.AddDays(5).AddHours(20), 1800);
+        var e1 = Harness.Episode(minutes: 40, id: Guid.NewGuid(), episode: 1);
+        Watch(h, e1, November.AddDays(6).AddHours(20), 2400);
+
+        Assert.Equal(1, queries.Films(Harness.Jon.Id, "recent", 0, 100, ThisMonth).TotalRecordCount);
+        Assert.Equal(2, queries.Films(Harness.Jon.Id, "recent", 0, 100).TotalRecordCount);
+        Assert.Equal(0, queries.Series(Harness.Jon.Id, "recent", 0, 100, new Library(), ThisMonth).TotalRecordCount);
+        Assert.Equal(1, queries.Series(Harness.Jon.Id, "recent", 0, 100, new Library()).TotalRecordCount);
+    }
+
+    [Fact]
+    public void ADayHoldsEachTitleOnceOnTheDayItWasWatched()
+    {
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 30);
+        var episode = Harness.Episode(minutes: 40);
+        var evening = December.AddDays(4).AddHours(20);
+        Watch(h, episode, evening, 2400);
+        Watch(h, episode, evening.AddHours(1), 2400);          // the same episode again, the same evening
+        Watch(h, film, evening.AddHours(4.5), 1800);           // finished at 01:00: still that evening's
+        Watch(h, film, evening.AddDays(2), 1800);              // and again two days later
+
+        var days = new HistoryQueries(h.Database).Days(Harness.Jon.Id, TimeZoneInfo.Utc, null, null);
+
+        Assert.Equal([new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 7)], days.Select(d => d.Day));
+        Assert.Equal(["The Matrix", "Episode"], days[0].Entries.Select(e => e.Item.Name));
+        Assert.Equal("The Matrix", Assert.Single(days[1].Entries).Item.Name);
+    }
+
+    [Fact]
+    public void DaysCanBeAskedForAMonth()
+    {
+        using var h = new Harness();
+        Watch(h, Harness.Film(minutes: 30, id: Guid.NewGuid(), tmdb: "1"), November.AddDays(29).AddHours(20), 1800);
+        Watch(h, Harness.Film(minutes: 30, id: Guid.NewGuid(), tmdb: "2"), December.AddHours(2), 1800);   // 1 Dec, 02:30: 30 Nov's
+        Watch(h, Harness.Film(minutes: 30, id: Guid.NewGuid(), tmdb: "3"), December.AddDays(1).AddHours(20), 1800);
+
+        var days = new HistoryQueries(h.Database).Days(Harness.Jon.Id, TimeZoneInfo.Utc, new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 1));
+
+        Assert.Equal(new DateOnly(2026, 12, 2), Assert.Single(days).Day);
+    }
+}
+
 public class ChangeFeedTests
 {
     [Fact]

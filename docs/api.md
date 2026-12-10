@@ -110,6 +110,10 @@ Whether the plugin is here, and the rules it counts by.
 found, which an ordinary server never is; the server log says why. Without it, an app finds titles elsewhere (Seerr) or
 not at all.
 
+**`statsPeriods`** (from release 0.16.0 — *provisional: the number is the next release's, not yet set*) is in
+`Features` where `/Summary`, `/Films` and `/Series` take a period (`From`, `To`) and `GET /Days` gives the history a day
+at a time ([below](#get-summarytzeuropelondonrecent5fromto)). Without it, a period is ignored and everything is all time.
+
 **`seasonReviews`** (from release 0.13.0) is in `Features` where a season can be rated as well as a film, an episode
 or a series ([Reviews](#reviews-design-16-idea-17)), by its id or by title. Without it, a season is refused.
 
@@ -182,10 +186,20 @@ describes that version. Each field is left out when it has no value, so `"Update
 An app can tell an admin about a version waiting, as the settings page does. Restarting from the app is Jellyfin's
 own `POST /System/Restart`, which has the same trouble with Playback Reporting.
 
-### `GET /Summary?Tz=Europe/London&Recent=5`
+### `GET /Summary?Tz=Europe/London&Recent=5&From=…&To=…`
 
 The stats page in one request. `Tz` is an IANA time zone (UTC if absent or unknown); a day runs 04:00 to 04:00 in it,
 so a 1 a.m. episode belongs to the evening it started. `Recent` (1–50) is how many films and series each list holds.
+
+**A period** (from release 0.16.0, provisional; `statsPeriods`): `From` and `To` (UTC times, `From` in and `To` out; either may be
+left off) count only the viewings in it, as JellyMold's *This month* and *This year* do. Each viewing falls in it by
+**one date, when it finished, or else when it was last watched**, and is never split at the edge: a film started on
+30 November and finished after midnight is December's, all of it. Then everything is counted as for all time — films,
+episodes, the time, the lists, the streaks, the years, music and books — with one exception: **a series' progress is its
+whole progress**, so its `EpisodesWatched`, `EpisodesInLibrary` and `Finished` say how far through it the person is, and
+`Series.Finished` counts the series watched in the period that are finished. A period takes nothing it cannot date: a tick
+from another server with no date is in all time only. **400** where `To` is not after `From`. The stats page on the web
+sends the calendar's month or year so far, from midnight in the viewer's own time zone.
 
 ```json
 {
@@ -216,6 +230,21 @@ left the library), `Finished`, `InLibrary`, `LastWatched`, `ActualSeconds`, `Cre
 ### `GET /Films?Order=recent|title&StartIndex=0&Limit=100` · `GET /Series?Order=recent|mostWatched|mostComplete|title&…`
 
 Every film, or every series, watched or under way: the stats page's *More* lists. `Page<FilmRow>` / `Page<SeriesRow>`.
+`From` and `To` (from release 0.16.0) narrow them to a period as `/Summary`'s do: the series with an episode watched in
+it, their time the period's and their progress the whole.
+
+### `GET /Days?Tz=Europe/London&From=2026-12-01&To=2027-01-01`
+
+The watch history a day at a time (from release 0.16.0, provisional; `statsPeriods`), for a calendar or a chart: every day with a film
+or an episode on it, oldest first, and on each what was watched that day, **each title once however often**, the latest
+first. A day runs 04:00 to 04:00 in `Tz`, as the streaks' do; a viewing is on the day it finished, or else was last
+watched, so a film watched twice is on both days and one watched over two evenings is on the second. Copies of one title
+are one title. A tick with no date is on no day. `From` and `To` are days, the first in and the second out; without them,
+every day. **400** for a `From` or `To` that is not a day, or a `To` not after `From`.
+
+```json
+{ "Days": [ { "Day": "2026-12-05", "Entries": [ { "Item": ItemRef, "At": "2026-12-06T00:58:00Z" } ] } ] }
+```
 
 ### `GET /History?From=…&To=…&Kind=Movie,Episode&StartIndex=0&Limit=100`
 

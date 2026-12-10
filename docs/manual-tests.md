@@ -383,3 +383,34 @@ and the settings page itself, in a signed-in dashboard.
 | 3 | **Import these**, then in JellyMold open a film you wrote a long review of on Letterboxd | Its stars, and its words with no stray tags such as `<i>` or `&amp;` |
 | 4 | The same film, once JellyMold has its change for long reviews | The first 700 characters of the review; rating it again in JellyMold works as before |
 | 5 | In *Imports so far*, **Undo** the Letterboxd import | Its ratings go from JellyMold; a film you have rated in JellyMold since keeps your rating |
+
+## Periods, sharing, a calendar and a chart on the web — 2026-12-10
+
+The stats page on the web gains JellyMold's periods, its share card, and its watch history's calendar and chart
+(design §19, decision 32). Not released yet.
+
+Checked: unit tests for a month counting only its viewings, a series keeping its whole progress in a month, a film
+finished just after midnight on the 1st being the new month's, a month's streaks, undated ticks in all time only, the
+Films and Series lists taking the period, and a day holding each title once on its 04:00 day — the progress and streak
+rules each shown to fail with their rule taken out. Through the API on the local 12.1 server and the Docker 10.10.7
+server: periods, `Days`, and a 400 for a period or day the wrong way round. In Google Chrome on the local 12.1 server,
+as `jon`: each period, the share sheet and its switches, the calendar (November's posters, a day's list), the chart (its
+bubble), both pictures to share, the page inside the dashboard in its dark theme (the share sheet placed under the
+dashboard's bar), and a phone's width. The share card's ratings, with `claude` given three films, two episodes and four
+ratings for the purpose (taken back and deleted afterwards): the average, a season's stars beside its show, crowns. One person at a time: with `jon`'s
+answers held back two seconds, asking for a new period and then choosing `claude` leaves `claude`'s page showing, where
+without the check `jon`'s was drawn over it. Not
+checked: Safari, the share sheet's Share and Copy themselves (nothing was sent anywhere), Save image (nothing was
+downloaded), and a long history such as JRDisk's.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | On the local test server, open `http://localhost:8096/JellyMold/Stats` in Safari, choose **This month**, **This year** and **All time** | The card's title says the period ("Watched this month"); the figures, films, series and recently watched change with it; a month with nothing in it says "No media watched in December so far." |
+| 2 | **Share** | The card for the period, with switches for Ratings, Top series, Latest films and Streaks; one with nothing to add greyed with the reason. Changing the period there changes the page beneath too |
+| 3 | **Share** in the sheet, and send the picture to yourself in Messages | The picture arrives whole, 1,200 pixels wide, with the line "December 2026 on JellyMold: …" where Messages takes text |
+| 4 | **Save image** | A PNG in Downloads named for the period ("JellyMold December 2026.png") |
+| 5 | **Full watch history** under *Recently watched*; step back through the months; tap a day with posters | Each day's posters stacked, two at most, with the number where there are more; the day's list, each row opening the title in Jellyfin |
+| 6 | **Chart**, then **Year**; hover over (or tap) a bar | A bar a week; the bubble says how many and which week. In a month, the bubble opens that day's list |
+| 7 | **Films** and **TV** above the calendar | Only films, or only episodes, in the calendar, the chart and the summary under them, and "Films only" with **Show all** |
+| 8 | The same page on JRDisk, from another computer on the network (`http://192.168.4.126:8096/JellyMold/Stats`), once a release with this is installed | Everything as above; **Save image** is the only way to share, since the address is plain http |
+| 9 | On an iPhone, the same page on the local server's network address | The period and Share on one row; the calendar's days readable; **Save image** the only way to share, since that address is plain http |

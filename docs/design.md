@@ -1322,6 +1322,38 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
 
+### Decided 2026-12-10
+
+32. **Periods, sharing, a calendar and a chart on the stats page on the web (§16 idea 12)**, the maintainer's request:
+    the page does what JellyMold's stats page and watch history have done since 2026-12-03 and 2026-12-08, taken from the
+    app's own code and its session's account of it. Their calls: **the calendar and the chart on a page of their own**,
+    *Watch history*, reached from *Recently watched*, as in the app; and **the share card offers ratings, top series,
+    latest films and streaks**, the app's switches without its quizzes, which the web page does not have.
+    - **Periods: This month, This year, All time**, and Last year from 1 to 14 January, for the whole page, remembered in
+      the browser. The calendar's month and year so far, from midnight in the viewer's own time zone. The plugin counts
+      them, so the rules are in one place and tested: `Summary`, `Films` and `Series` take `From` and `To`. Each viewing
+      falls in a period by one date, when it finished or else was last watched, and everything is then counted as for
+      all time, except **a series' progress, which is always its whole**: the app's rule (`StatsPeriod.swift`,
+      `WatchStats.swift`).
+    - **The calendar and the chart** read `GET /Days`: each 04:00-to-04:00 day with a film or an episode on it, each title
+      once a day, as the app's `dailyHistory` has it. A month's calendar with each day's posters stacked like a closed
+      hand of cards; a bar chart of how many things were watched each day of a month or each week of a year, its arrows
+      skipping empty months and years. Under each, what the month or year adds up to: films, shows and episodes, how
+      many a week, and how that compares with the usual week. An All / Films / TV choice for both.
+    - **Sharing makes a picture in the browser** (a canvas, laid out as the app's `StatsCard` and `HistoryShareView`) and
+      offers it three ways: the system's share sheet, copying it, and saving it. The first two need a secure address
+      (https, or the computer's own), so on a server reached by plain http — JRDisk on the network — **Save image is the
+      only one**. The posters on a calendar's picture come from Jellyfin's own address, as the page does, so nothing else
+      is loaded.
+    - **One person at a time** (the maintainer's rule, the same day): every figure on the page, statistics and ratings
+      alike, is the person chosen in the bar's picker, with no combined or household view beside it. The page had none;
+      what it did have was a race, a slow answer for the person chosen before being drawn after a quick one for the
+      person chosen since. Each request now names its person once, at its start, and nothing is drawn for someone who is
+      no longer the one chosen.
+    - **The weekly rate counts a finished month's days as they are**: November is 30 days. The app's
+      `HistorySummary.weekly` counts the day after the month's end as well (31 for November), so a finished month's rate
+      there is a little lower than here; told to the app's session.
+
 ### Decided 2026-12-09
 
 31. **Letterboxd ratings and reviews (§8.5)**, the maintainer's request: the Letterboxd import, which brought in only

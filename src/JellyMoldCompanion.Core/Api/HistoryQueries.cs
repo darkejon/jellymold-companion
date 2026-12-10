@@ -253,24 +253,36 @@ public sealed partial class HistoryQueries
 
     // — The stats page in one request (§9.2) —
 
-    public Summary Summary(Guid userId, TimeZoneInfo zone, int recent, ILibraryFacts facts, DateTimeOffset now)
+    /// <summary>
+    /// The stats page's figures, for all time or for a <paramref name="period"/> (2026-12-10). A period narrows the
+    /// viewings first and then everything is counted as it is for all time — films, episodes, time, the lists, the
+    /// streaks, the years — with one exception: **a series' progress is its whole progress**, so "7 of 8" and *finished*
+    /// say how far through it the person is, which a month's three episodes would misstate. Its time and its place in the
+    /// list are the period's. JellyMold's own rule.
+    /// </summary>
+    public Summary Summary(Guid userId, TimeZoneInfo zone, int recent, ILibraryFacts facts, DateTimeOffset now,
+        StatsPeriod period = default)
     {
         using var c = _database.Open(readOnly: true);
-        var all = LoadForSummary(c, userId);
+        var everything = LoadForSummary(c, userId);
+        var all = period.IsAllTime ? everything : everything.Where(v => period.Contains(v.When)).ToList();
         var video = all.Where(v => v.Kind is MediaKind.Movie or MediaKind.Episode or MediaKind.Video).ToList();
+        var counted = period.IsAllTime ? null : all.Select(v => v.ViewingId).ToHashSet();
 
         var films = FilmRows(all.Where(v => v.Kind == MediaKind.Movie)).ToList();
-        var series = SeriesRows(all.Where(v => v.Kind == MediaKind.Episode), facts).ToList();
+        var series = SeriesRows(all.Where(v => v.Kind == MediaKind.Episode), facts,
+            everything.Where(v => v.Kind == MediaKind.Episode)).ToList();
         var episodeGroups = all.Where(v => v.Kind == MediaKind.Episode).GroupBy(v => v.GroupKey).ToList();
         var finishedEpisodes = episodeGroups.Where(g => g.Any(v => v.Completed)).ToList();
         var finishedFilms = films.Where(f => f.Finished).ToList();
 
-        var sessionDays = SessionDays(c, userId, zone);
+        var sessionDays = SessionDays(c, userId, zone, counted);
+        var (inPeriod, periodParameters) = PeriodCondition(period);
         var entries = ReadEntries(c, $"""
             {EntrySelect}
-            WHERE v.user_id = $u AND v.status IN {Counted} AND v.superseded_by IS NULL AND m.kind IN ('Movie', 'Episode', 'Video')
+            WHERE v.user_id = $u AND v.status IN {Counted} AND v.superseded_by IS NULL AND m.kind IN ('Movie', 'Episode', 'Video'){inPeriod}
             ORDER BY v.last_activity_at DESC LIMIT 10;
-            """, ("$u", Id(userId)));
+            """, [("$u", Id(userId)), .. periodParameters]);
 
         var music = all.Where(v => v.Kind == MediaKind.Audio).ToList();
         var books = all.Where(v => v.Kind == MediaKind.AudioBook).ToList();
@@ -310,7 +322,7 @@ public sealed partial class HistoryQueries
             TopFilms = films.Where(f => f.Viewings > 0).OrderByDescending(f => f.Viewings).ThenByDescending(f => f.LastWatched).Take(10).ToList(),
             TopSeries = series.OrderByDescending(s => s.CreditedSeconds).Take(10).ToList(),
             Recent = entries,
-            ByYear = Years(c, userId, zone, video),
+            ByYear = Years(c, userId, zone, video, counted),
             Music = new MusicSummary
             {
                 Listens = music.Count(v => v.Completed),
@@ -330,10 +342,11 @@ public sealed partial class HistoryQueries
         };
     }
 
-    public Page<FilmRow> Films(Guid userId, string order, int startIndex, int limit)
+    /// <summary>Every film watched or under way, in a <paramref name="period"/> where one is given (as <see cref="Summary"/>).</summary>
+    public Page<FilmRow> Films(Guid userId, string order, int startIndex, int limit, StatsPeriod period = default)
     {
         using var c = _database.Open(readOnly: true);
-        var films = FilmRows(LoadForSummary(c, userId).Where(v => v.Kind == MediaKind.Movie));
+        var films = FilmRows(LoadForSummary(c, userId).Where(v => v.Kind == MediaKind.Movie && period.Contains(v.When)));
         var ordered = order == "title"
             ? films.OrderBy(f => f.Item.Name, StringComparer.CurrentCultureIgnoreCase)
             : films.OrderByDescending(f => f.LastWatched);
@@ -341,10 +354,16 @@ public sealed partial class HistoryQueries
         return new Page<FilmRow>(list.Skip(startIndex).Take(limit).ToList(), list.Count, startIndex);
     }
 
-    public Page<SeriesRow> Series(Guid userId, string order, int startIndex, int limit, ILibraryFacts facts)
+    /// <summary>
+    /// Every series started, in a <paramref name="period"/> where one is given: the series with an episode watched in it,
+    /// their time the period's and their progress the whole (as <see cref="Summary"/>).
+    /// </summary>
+    public Page<SeriesRow> Series(Guid userId, string order, int startIndex, int limit, ILibraryFacts facts,
+        StatsPeriod period = default)
     {
         using var c = _database.Open(readOnly: true);
-        var series = SeriesRows(LoadForSummary(c, userId).Where(v => v.Kind == MediaKind.Episode), facts).ToList();
+        var episodes = LoadForSummary(c, userId).Where(v => v.Kind == MediaKind.Episode).ToList();
+        var series = SeriesRows(episodes.Where(v => period.Contains(v.When)), facts, episodes).ToList();
         IEnumerable<SeriesRow> ordered = order switch
         {
             "title" => series.OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase),
@@ -359,9 +378,66 @@ public sealed partial class HistoryQueries
         return new Page<SeriesRow>(list.Skip(startIndex).Take(limit).ToList(), list.Count, startIndex);
     }
 
+    /// <summary>
+    /// The watch history a day at a time (2026-12-10), for the stats page's calendar and chart: each 04:00-to-04:00 day in
+    /// <paramref name="zone"/> from <paramref name="from"/> up to <paramref name="to"/> (either open) with anything on it,
+    /// oldest first, and on each the films and episodes watched then, **each once however often**, the latest first. A
+    /// viewing is on the day it finished, or else was last watched, so a film watched over two evenings is on the second,
+    /// and a film watched twice is on both days. Copies of one title are one title. Undated ticks are on no day.
+    /// </summary>
+    public IReadOnlyList<WatchDay> Days(Guid userId, TimeZoneInfo zone, DateOnly? from, DateOnly? to)
+    {
+        using var c = _database.Open(readOnly: true);
+        return LoadForSummary(c, userId)
+            .Where(v => v.Kind is MediaKind.Movie or MediaKind.Episode && !v.Undated)
+            .Select(v => (Viewing: v, Day: ToLocalDay(v.When, zone)))
+            .Where(x => (from is not { } f || x.Day >= f) && (to is not { } t || x.Day < t))
+            .GroupBy(x => x.Day)
+            .OrderBy(day => day.Key)
+            .Select(day => new WatchDay(day.Key, day
+                .GroupBy(x => x.Viewing.GroupKey)
+                .Select(title => title.Select(x => x.Viewing).MaxBy(v => v.When)!)
+                .OrderByDescending(v => v.When)
+                .Select(v => new DayEntry(v.Item, ViewingTime(v.When)))
+                .ToList()))
+            .ToList();
+    }
+
     private sealed record SummaryRow(
         Guid ViewingId, MediaKind Kind, ItemRef Item, string GroupKey, string? SeriesKey, bool Completed, bool InProgress,
-        DateTimeOffset LastActivity, DateTimeOffset? CompletedAt, double Actual, double Credited, double Wall, double FurthestSeconds);
+        DateTimeOffset LastActivity, DateTimeOffset? CompletedAt, double Actual, double Credited, double Wall, double FurthestSeconds)
+    {
+        /// <summary>The one date a period places it by: when it finished, or else when it was last watched.</summary>
+        public DateTimeOffset When => CompletedAt ?? LastActivity;
+
+        /// <summary>A tick from another server with no date: in no period, year or day.</summary>
+        public bool Undated => LastActivity.ToUnixTimeMilliseconds() == 0;
+    }
+
+    /// <summary>The SQL that keeps a period's viewings (by <see cref="SummaryRow.When"/>), and its values; nothing for all time.</summary>
+    private static (string Sql, (string, object?)[] Parameters) PeriodCondition(StatsPeriod period)
+    {
+        if (period.IsAllTime)
+        {
+            return (string.Empty, []);
+        }
+
+        var sql = new StringBuilder(" AND v.last_activity_at <> 0");
+        var parameters = new List<(string, object?)>();
+        if (period.From is { } from)
+        {
+            sql.Append(" AND COALESCE(v.completed_at, v.last_activity_at) >= $periodFrom");
+            parameters.Add(("$periodFrom", from.ToUnixTimeMilliseconds()));
+        }
+
+        if (period.To is { } to)
+        {
+            sql.Append(" AND COALESCE(v.completed_at, v.last_activity_at) < $periodTo");
+            parameters.Add(("$periodTo", to.ToUnixTimeMilliseconds()));
+        }
+
+        return (sql.ToString(), parameters.ToArray());
+    }
 
     private static List<SummaryRow> LoadForSummary(SqliteConnection c, Guid userId)
     {
@@ -422,11 +498,19 @@ public sealed partial class HistoryQueries
             };
         });
 
-    private static IEnumerable<SeriesRow> SeriesRows(IEnumerable<SummaryRow> episodes, ILibraryFacts facts) =>
-        episodes.Where(v => v.SeriesKey is not null).GroupBy(v => v.SeriesKey!).Select(g =>
+    /// <summary>
+    /// The series of <paramref name="episodes"/>, each with its progress counted from <paramref name="progress"/>: every
+    /// episode ever watched, so a period's row still says how far through the series the person is.
+    /// </summary>
+    private static IEnumerable<SeriesRow> SeriesRows(IEnumerable<SummaryRow> episodes, ILibraryFacts facts,
+        IEnumerable<SummaryRow> progress)
+    {
+        var finishedBySeries = progress.Where(v => v.SeriesKey is not null && v.Completed).GroupBy(v => v.SeriesKey!)
+            .ToDictionary(g => g.Key, g => g.Select(v => v.GroupKey).Distinct().Count());
+        return episodes.Where(v => v.SeriesKey is not null).GroupBy(v => v.SeriesKey!).Select(g =>
         {
             var latest = g.OrderByDescending(v => v.LastActivity).First();
-            var watched = g.Where(v => v.Completed).Select(v => v.GroupKey).Distinct().Count();
+            var watched = finishedBySeries.GetValueOrDefault(g.Key);
             var seriesId = latest.Item.SeriesId;
             var inLibrary = seriesId is { } id ? facts.EpisodesInSeries(id) : null;
             return new SeriesRow
@@ -444,6 +528,7 @@ public sealed partial class HistoryQueries
                 CreditedSeconds = g.Sum(v => v.Credited),
             };
         });
+    }
 
     private static AudioBookSummary BookSummary(List<SummaryRow> books, ILibraryFacts facts)
     {
@@ -470,21 +555,40 @@ public sealed partial class HistoryQueries
         return new AudioBookSummary(finished, underWay, books.Sum(v => v.Actual));
     }
 
-    /// <summary>The local days with something counted, from sessions. A day runs 04:00 to 04:00, so a 1 a.m. episode belongs to the evening it started in.</summary>
-    private static SortedSet<DateOnly> SessionDays(SqliteConnection c, Guid userId, TimeZoneInfo zone)
+    /// <summary>
+    /// The local days with something counted, from sessions. A day runs 04:00 to 04:00, so a 1 a.m. episode belongs to the
+    /// evening it started in. With <paramref name="viewings"/>, a period's, only their sessions.
+    /// </summary>
+    private static SortedSet<DateOnly> SessionDays(SqliteConnection c, Guid userId, TimeZoneInfo zone, HashSet<Guid>? viewings)
     {
-        using var cmd = Command(c, """
-            SELECT s.started_at FROM sessions s JOIN media m ON m.item_id = s.item_id
-            WHERE s.user_id = $u AND s.counted = 1 AND m.kind IN ('Movie', 'Episode', 'Video');
-            """, ("$u", Id(userId)));
-        using var r = cmd.ExecuteReader();
         var days = new SortedSet<DateOnly>();
-        while (r.Read())
+        foreach (var (startedAt, _) in CountedSessions(c, userId, viewings))
         {
-            days.Add(ToLocalDay(FromMs(r.GetInt64(0)), zone));
+            days.Add(ToLocalDay(startedAt, zone));
         }
 
         return days;
+    }
+
+    /// <summary>When each counted session of video began, and its time; with <paramref name="viewings"/>, only theirs.</summary>
+    private static List<(DateTimeOffset StartedAt, double Actual)> CountedSessions(SqliteConnection c, Guid userId,
+        HashSet<Guid>? viewings)
+    {
+        using var cmd = Command(c, """
+            SELECT s.started_at, s.actual_seconds, s.viewing_id FROM sessions s JOIN media m ON m.item_id = s.item_id
+            WHERE s.user_id = $u AND s.counted = 1 AND m.kind IN ('Movie', 'Episode', 'Video');
+            """, ("$u", Id(userId)));
+        using var r = cmd.ExecuteReader();
+        var sessions = new List<(DateTimeOffset, double)>();
+        while (r.Read())
+        {
+            if (viewings is null || (!r.IsDBNull(2) && viewings.Contains(Guid.Parse(r.GetString(2)))))
+            {
+                sessions.Add((FromMs(r.GetInt64(0)), r.GetDouble(1)));
+            }
+        }
+
+        return sessions;
     }
 
     internal static DateOnly ToLocalDay(DateTimeOffset at, TimeZoneInfo zone) =>
@@ -529,7 +633,8 @@ public sealed partial class HistoryQueries
         return new Streaks(current, longest, bestFrom, bestTo);
     }
 
-    private static List<YearRow> Years(SqliteConnection c, Guid userId, TimeZoneInfo zone, List<SummaryRow> video)
+    private static List<YearRow> Years(SqliteConnection c, Guid userId, TimeZoneInfo zone, List<SummaryRow> video,
+        HashSet<Guid>? inPeriod)
     {
         // A tick from another server with no date belongs to no year.
         video = video.Where(v => v.LastActivity.ToUnixTimeMilliseconds() != 0).ToList();
@@ -541,17 +646,10 @@ public sealed partial class HistoryQueries
             .ToDictionary(g => g.Key, g => g.Sum(v => v.Credited));
 
         var actual = new Dictionary<int, double>();
-        using (var cmd = Command(c, """
-            SELECT s.started_at, s.actual_seconds FROM sessions s JOIN media m ON m.item_id = s.item_id
-            WHERE s.user_id = $u AND s.counted = 1 AND m.kind IN ('Movie', 'Episode', 'Video');
-            """, ("$u", Id(userId))))
-        using (var r = cmd.ExecuteReader())
+        foreach (var (startedAt, seconds) in CountedSessions(c, userId, inPeriod))
         {
-            while (r.Read())
-            {
-                var year = TimeZoneInfo.ConvertTime(FromMs(r.GetInt64(0)), zone).Year;
-                actual[year] = actual.GetValueOrDefault(year) + r.GetDouble(1);
-            }
+            var year = TimeZoneInfo.ConvertTime(startedAt, zone).Year;
+            actual[year] = actual.GetValueOrDefault(year) + seconds;
         }
 
         return viewings.Keys.Union(credited.Keys).Union(actual.Keys).OrderByDescending(y => y)

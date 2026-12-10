@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Net.Mime;
 using System.Reflection;
 using System.Text;
@@ -82,6 +83,8 @@ public sealed class CompanionController : CompanionControllerBase
                 "reviewsByTitle", "otherServerHistory",
                 // Seasons rated as well as films, episodes and series (0.13.0): the app offers its Season tab only where listed.
                 "seasonReviews",
+                // Summary, Films and Series for a period (From, To), and GET /Days for a calendar or a chart (2026-12-10).
+                "statsPeriods",
             }.Concat(_ratings.Offering ? ["ratings"] : Array.Empty<string>())
                 // "episodeNotifications" while the plugin tells JellyMold apps about new episodes (§16 idea 16): the app
                 // offers its "Each episode" switch only where it is listed.
@@ -141,39 +144,116 @@ public sealed class CompanionController : CompanionControllerBase
 
     // — The stats page in one request —
 
+    /// <summary>
+    /// The stats page's figures, for all time or, with <c>From</c> and <c>To</c>, a period (2026-12-10): each viewing in it
+    /// by when it finished, or else was last watched. Films and Series take the same.
+    /// </summary>
     [HttpGet("Summary")]
-    public ActionResult<Summary> Summary([FromQuery] string? tz, [FromQuery, Range(1, 50)] int recent = 5, [FromQuery] Guid? userId = null)
+    public ActionResult<Summary> Summary([FromQuery] string? tz, [FromQuery, Range(1, 50)] int recent = 5,
+        [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null, [FromQuery] Guid? userId = null)
     {
         if (!TryResolve(userId, out var user, out var refusal))
         {
             return refusal!;
         }
 
-        return _companion.Queries.Summary(user, Zone(tz), recent, _companion.Host, DateTimeOffset.UtcNow);
+        if (!TryPeriod(from, to, out var period, out var wrong))
+        {
+            return wrong!;
+        }
+
+        return _companion.Queries.Summary(user, Zone(tz), recent, _companion.Host, DateTimeOffset.UtcNow, period);
     }
 
     [HttpGet("Films")]
     public ActionResult<Page<FilmRow>> Films([FromQuery] string order = "recent", [FromQuery, Range(0, int.MaxValue)] int startIndex = 0,
-        [FromQuery, Range(1, MaxPage)] int limit = 100, [FromQuery] Guid? userId = null)
+        [FromQuery, Range(1, MaxPage)] int limit = 100, [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
+        [FromQuery] Guid? userId = null)
     {
         if (!TryResolve(userId, out var user, out var refusal))
         {
             return refusal!;
         }
 
-        return _companion.Queries.Films(user, order, startIndex, limit);
+        if (!TryPeriod(from, to, out var period, out var wrong))
+        {
+            return wrong!;
+        }
+
+        return _companion.Queries.Films(user, order, startIndex, limit, period);
     }
 
     [HttpGet("Series")]
     public ActionResult<Page<SeriesRow>> Series([FromQuery] string order = "recent", [FromQuery, Range(0, int.MaxValue)] int startIndex = 0,
-        [FromQuery, Range(1, MaxPage)] int limit = 100, [FromQuery] Guid? userId = null)
+        [FromQuery, Range(1, MaxPage)] int limit = 100, [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
+        [FromQuery] Guid? userId = null)
     {
         if (!TryResolve(userId, out var user, out var refusal))
         {
             return refusal!;
         }
 
-        return _companion.Queries.Series(user, order, startIndex, limit, _companion.Host);
+        if (!TryPeriod(from, to, out var period, out var wrong))
+        {
+            return wrong!;
+        }
+
+        return _companion.Queries.Series(user, order, startIndex, limit, _companion.Host, period);
+    }
+
+    /// <summary>
+    /// The watch history a day at a time, for the stats page's calendar and chart (2026-12-10): each 04:00-to-04:00 day in
+    /// <c>Tz</c> with a film or an episode on it, and each title once a day. <c>From</c> and <c>To</c> are days,
+    /// <c>2026-12-01</c>, the first in and the second out; without them, every day.
+    /// </summary>
+    [HttpGet("Days")]
+    public ActionResult<object> Days([FromQuery] string? tz, [FromQuery] string? from = null, [FromQuery] string? to = null,
+        [FromQuery] Guid? userId = null)
+    {
+        if (!TryResolve(userId, out var user, out var refusal))
+        {
+            return refusal!;
+        }
+
+        DateOnly? first = null, end = null;
+        foreach (var (name, text) in new[] { ("From", from), ("To", to) })
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                continue;
+            }
+
+            if (!DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            {
+                return Problem(StatusCodes.Status400BadRequest, $"{name} is a day, such as 2026-12-01.");
+            }
+
+            if (name == "From")
+            {
+                first = day;
+            }
+            else
+            {
+                end = day;
+            }
+        }
+
+        if (first is { } f && end is { } e && e <= f)
+        {
+            return Problem(StatusCodes.Status400BadRequest, "To comes after From.");
+        }
+
+        return new { Days = _companion.Queries.Days(user, Zone(tz), first, end) };
+    }
+
+    /// <summary>A period from a request's <c>From</c> and <c>To</c>: all time without either, a 400 where To is not after From.</summary>
+    private bool TryPeriod(DateTime? from, DateTime? to, out StatsPeriod period, out ActionResult? wrong)
+    {
+        period = new StatsPeriod(Utc(from), Utc(to));
+        wrong = period is { From: { } f, To: { } t } && t <= f
+            ? Problem(StatusCodes.Status400BadRequest, "To comes after From.")
+            : null;
+        return wrong is null;
     }
 
     // — History —

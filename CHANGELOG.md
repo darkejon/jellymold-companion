@@ -3,6 +3,18 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **The stats page on the web has periods, sharing, a calendar and a chart**, as JellyMold's stats page does. *This
+  month*, *This year* and *All time* (and *Last year*, in the first fortnight of January) for the whole page. **Share**
+  makes a picture of the figures, with the person's ratings, top series, latest films or streaks as they choose, to share,
+  copy or save. *Full watch history*, under *Recently watched*, opens a month's calendar with each day's posters, and a
+  chart of how much was watched each day of a month or each week of a year, each with what the month or year adds up to
+  and a picture of it to share. Sharing and copying need the page on https or on the server's own computer; elsewhere,
+  the picture can be saved.
+- **For apps:** `/Summary`, `/Films` and `/Series` take `From` and `To` for a period, counted as JellyMold counts one,
+  and `GET /Days` gives the watch history a day at a time. Listed in `/Info` as `statsPeriods`.
+
 ## 0.15.1 — 2026-12-09 (builds 10.0.15.1 and 12.0.15.1)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.15.1

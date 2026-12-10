@@ -229,6 +229,46 @@ public sealed record Streaks(int CurrentDays, int LongestDays, DateOnly? Longest
 
 public sealed record YearRow(int Year, int Viewings, double ActualSeconds, double CreditedSeconds);
 
+/// <summary>
+/// The stretch of time a stats request counts (design §16 idea 12, 2026-12-10): JellyMold's *This month*, *This year*
+/// and *All time*, as the stats page on the web asks for them. Each viewing falls in it or out of it by **one date**, when
+/// it finished or else when it was last watched, and is never split at the edge: JellyMold's own rule
+/// (<c>StatsPeriod.swift</c>), so the web page and the app agree. <see cref="From"/> is in, <see cref="To"/> is out; either
+/// may be open. A period that is not all time takes nothing it cannot date: a tick from another server with no date falls
+/// in none.
+/// </summary>
+public readonly record struct StatsPeriod(DateTimeOffset? From, DateTimeOffset? To)
+{
+    /// <summary>Everything, undated ticks included: what a request with neither end asks for.</summary>
+    public bool IsAllTime => From is null && To is null;
+
+    /// <summary>Whether something last done at <paramref name="at"/> (its finish, or else its last activity) falls in it.</summary>
+    public bool Contains(DateTimeOffset at)
+    {
+        if (IsAllTime)
+        {
+            return true;
+        }
+
+        if (at.ToUnixTimeMilliseconds() == 0)
+        {
+            return false;
+        }
+
+        return (From is not { } from || at >= from) && (To is not { } to || at < to);
+    }
+}
+
+/// <summary>
+/// One day of the watch history, for the calendar and the chart (2026-12-10): the films and episodes watched on it, each
+/// **once however often**, the latest first. A day runs 04:00 to 04:00, as the streaks' do, so an episode finished at
+/// 1 a.m. belongs to the evening it was watched in; each viewing is on the day it finished, or else was last watched.
+/// </summary>
+public sealed record WatchDay(DateOnly Day, IReadOnlyList<DayEntry> Entries);
+
+/// <summary>A film or an episode on a <see cref="WatchDay"/>, and the latest time it was watched that day.</summary>
+public sealed record DayEntry(ItemRef Item, DateTime At);
+
 public sealed record MusicSummary
 {
     public int Listens { get; init; }
