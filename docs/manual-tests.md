@@ -406,11 +406,11 @@ downloaded), and a long history such as JRDisk's.
 | # | Do this | Expect |
 |---|---|---|
 | 1 | On the local test server, open `http://localhost:8096/JellyMold/Stats` in Safari, choose **This month**, **This year** and **All time** | The card's title says the period ("Watched this month"); the figures, films, series and recently watched change with it; a month with nothing in it says "No media watched in December so far." |
-| 2 | **Share** | The card for the period, with switches for Ratings, Top series, Latest films and Streaks; one with nothing to add greyed with the reason. Changing the period there changes the page beneath too |
+| 2 | **Share** | The card for the period, with switches for Ratings, Top shows, Latest films and Streaks; one with nothing to add greyed with the reason. Changing the period there changes the page beneath too |
 | 3 | **Share** in the sheet, and send the picture to yourself in Messages | The picture arrives whole, 1,200 pixels wide, with the line "December 2026 on JellyMold: …" where Messages takes text |
 | 4 | **Save image** | A PNG in Downloads named for the period ("JellyMold December 2026.png") |
 | 5 | **Full watch history** under *Recently watched*; step back through the months; tap a day with posters | Each day's posters stacked, two at most, with the number where there are more; the day's list, each row opening the title in Jellyfin |
 | 6 | **Chart**, then **Year**; hover over (or tap) a bar | A bar a week; the bubble says how many and which week. In a month, the bubble opens that day's list |
-| 7 | **Films** and **TV** above the calendar | Only films, or only episodes, in the calendar, the chart and the summary under them, and "Films only" with **Show all** |
+| 7 | **Films** and **Shows** above the calendar | Only films, or only episodes, in the calendar, the chart and the summary under them, and "Films only" or "Shows only" with **Show all** |
 | 8 | The same page on JRDisk, from another computer on the network (`http://192.168.4.126:8096/JellyMold/Stats`), once a release with this is installed | Everything as above; **Save image** is the only way to share, since the address is plain http |
 | 9 | On an iPhone, the same page on the local server's network address | The period and Share on one row; the calendar's days readable; **Save image** the only way to share, since that address is plain http |

@@ -12,6 +12,9 @@
   Periods, sharing, the calendar and the chart (2026-12-10), as JellyMold's own stats page and watch history have them
   (StatsPeriod.swift, StatsShareCard.swift, HistoryCalendarView.swift, HistoryChartView.swift): this month, this year or
   all time for the whole page; a picture of the figures to share; and the watch history a day at a time.
+
+  The maintainer's words, as the app's (2026-12-10): a whole programme is a show, then its seasons and episodes — never
+  "series" or "TV" on the page; "show or film" where it can be either. The API's own names (Series, SeriesRow) stay.
 */
 'use strict';
 
@@ -476,7 +479,7 @@
     return h('section', { class: 'hero placeholder', 'aria-busy': 'true' },
       h('h2', null, cardTitle()),
       h('div', { class: 'rule' }),
-      figures([{ value: '–', below: 'Films' }, { value: '–', below: 'Episodes' }, { value: '–', below: 'Series finished' }]));
+      figures([{ value: '–', below: 'Films' }, { value: '–', below: 'Episodes' }, { value: '–', below: 'Shows finished' }]));
   }
 
   /** "Watched", or "Watched this month": the app's card title, the period in it. */
@@ -576,7 +579,7 @@
       card.push(figures([
         { value: number.format(films.Watched), below: 'Films' },
         { value: number.format(episodes.Watched), below: 'Episodes' },
-        { value: number.format(series.Finished), below: 'Series finished' },
+        { value: number.format(series.Finished), below: 'Shows finished' },
       ]));
       const total = films.CreditedSeconds + episodes.CreditedSeconds;
       const spent = films.ActualSeconds + episodes.ActualSeconds;
@@ -624,7 +627,7 @@
       left.push(section('s-films', 'Films', items));
     }
 
-    // Series: the time, the latest five, and More.
+    // Shows: the time, the latest five, and More.
     if (series.Recent.length) {
       const items = [];
       if (episodes.CreditedSeconds > 0 && episodes.AverageRuntimeSeconds && series.MostWatched) {
@@ -635,8 +638,8 @@
         ], true)));
       }
       items.push(...series.Recent.map(seriesRow));
-      if (series.Started > LIST_SHOWN) items.push(moreRow('#series'));
-      left.push(section('s-series', 'Series', items));
+      if (series.Started > LIST_SHOWN) items.push(moreRow('#shows'));
+      left.push(section('s-series', 'Shows', items));
     }
 
     // The five most recently watched in the period, and the whole history a tap away (the app's, 2026-12-08): a line
@@ -689,17 +692,17 @@
       ['title', 'A to Z', n => `${plural(n, 'film', 'films')}, A to Z`],
     ],
     series: [
-      ['recent', 'Most recent', n => `${number.format(n)} series, most recently watched first`],
-      ['mostWatched', 'Most episodes watched', n => `${number.format(n)} series, most episodes watched first`],
-      ['mostComplete', 'Most complete', n => `${number.format(n)} series, finished first, then by how far through`],
-      ['title', 'A to Z', n => `${number.format(n)} series, A to Z`],
+      ['recent', 'Most recent', n => `${plural(n, 'show', 'shows')}, most recently watched first`],
+      ['mostWatched', 'Most episodes watched', n => `${plural(n, 'show', 'shows')}, most episodes watched first`],
+      ['mostComplete', 'Most complete', n => `${plural(n, 'show', 'shows')}, finished first, then by how far through`],
+      ['title', 'A to Z', n => `${plural(n, 'show', 'shows')}, A to Z`],
     ],
   };
   const chosenOrder = { films: 'recent', series: 'recent' };
 
   /** Every film, or every series, on a page of its own, in the order chosen. */
   async function everything(kind) {
-    const title = kind === 'films' ? 'Films' : 'Series';
+    const title = kind === 'films' ? 'Films' : 'Shows';
     document.title = `${title} · JellyMold stats`;
     const back = backLink();
     // The page's period, named: "December 2026", with whose they are for someone else's.
@@ -917,7 +920,7 @@
       switches.replaceChildren(...CARD_SECTIONS.map(section => {
         const reason = content.reason(section);
         const name = section === 'films' && chosen.has('ratings') && content.topFilmsByRating.some(l => l.halfStars != null)
-          ? 'Top films' : { ratings: 'Ratings', series: 'Top series', films: 'Latest films', streaks: 'Streaks' }[section];
+          ? 'Top films' : { ratings: 'Ratings', series: 'Top shows', films: 'Latest films', streaks: 'Streaks' }[section];
         const box = h('input', { type: 'checkbox', checked: chosen.has(section) && !reason, disabled: Boolean(reason), onchange: event => {
           const now = cardChoices();
           if (event.target.checked) now.add(section); else now.delete(section);
@@ -999,7 +1002,7 @@
   const withRating = (line, rating) => ({ ...line, halfStars: rating.halfStars, part: ratedPart(rating) });
 
   /**
-    Top series by stars, a different show in each row where there are enough of them: each show's best pick, the most
+    Top shows by stars, a different show in each row where there are enough of them: each show's best pick, the most
     stars first; then, where that leaves room, the shows' further picks; then shows watched but not rated, by watch time.
   */
   function rankedSeries(series, ratings) {
@@ -1089,7 +1092,7 @@
       figures: [
         counted(summary.Films.Watched, 'Film', 'Films'),
         counted(summary.Episodes.Watched, 'Episode', 'Episodes'),
-        counted(summary.Series.Finished, 'Series finished', 'Series finished'),
+        counted(summary.Series.Finished, 'Shows finished', 'Shows finished'),
       ],
       watchTime,
       average,
@@ -1104,7 +1107,7 @@
         + `${plural(summary.Episodes.Watched, 'episode', 'episodes')}, ${figure(watchTime)} watched`,
       reason(section) {
         switch (section) {
-          case 'series': return topSeries.length ? null : `No series watched ${phrase}`;
+          case 'series': return topSeries.length ? null : `No shows watched ${phrase}`;
           case 'films': return latestFilms.length ? null : `No films watched ${phrase}`;
           case 'streaks': return streak ? null : `No streak ${phrase}`;
           case 'ratings':
@@ -1463,7 +1466,7 @@
     let title;
     let ranked;
     if (section === 'series') {
-      title = 'Top series';
+      title = 'Top shows';
       ranked = crowned(ratingsOn ? content.topSeriesByRating : content.topSeries, content.bestSeries);
     } else {
       // Top films once ratings order them and one of them is rated; Latest films otherwise.
@@ -1629,7 +1632,7 @@
         write(localStorage, HISTORY_VIEW, value);
         redrawHistory();
       }),
-      segmented('Show', [['all', 'All'], ['films', 'Films'], ['tv', 'TV']], filter, value => {
+      segmented('Films or shows', [['all', 'All'], ['films', 'Films'], ['tv', 'Shows']], filter, value => {
         write(localStorage, HISTORY_SHOWS, value);
         redrawHistory();
       }));
@@ -1693,10 +1696,10 @@
     return parts;
   }
 
-  /** "Films only" or "TV only", with a way back to everything, while the choice narrows what is counted. */
+  /** "Films only" or "Shows only", with a way back to everything, while the choice narrows what is counted. */
   function filterNote(filter) {
     if (filter === 'all') return null;
-    return h('p', { class: 'filter-note' }, h('span', null, filter === 'films' ? 'Films only' : 'TV only'),
+    return h('p', { class: 'filter-note' }, h('span', null, filter === 'films' ? 'Films only' : 'Shows only'),
       h('button', { type: 'button', class: 'link-button', onclick: () => {
         write(localStorage, HISTORY_SHOWS, 'all');
         redrawHistory();
@@ -2369,7 +2372,8 @@
 
   function route() {
     const hash = location.hash.replace(/^#/, '');
-    return ['films', 'series', 'history'].includes(hash) ? hash : 'home';
+    if (hash === 'shows' || hash === 'series') return 'series';   // #series, the Shows page's first address, still opens it
+    return ['films', 'history'].includes(hash) ? hash : 'home';
   }
 
   let lastRoute = 'home';
