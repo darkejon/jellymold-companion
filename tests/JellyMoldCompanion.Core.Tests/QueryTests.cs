@@ -316,6 +316,26 @@ public class PeriodTests
     }
 
     [Fact]
+    public void ADaySaysWhatWasFinishedOnIt()
+    {
+        using var h = new Harness();
+        var film = Harness.Film(minutes: 100);
+        var episode = Harness.Episode(minutes: 40);
+        Watch(h, film, November.AddDays(3).AddHours(20), 6000);          // finished in November
+        var evening = December.AddDays(4).AddHours(20);
+        h.Start(film, evening, 0);
+        h.Stop(film, h.Play(film, evening, 0, 1200, step: 60), 1200);   // started again in December, not finished
+        Watch(h, episode, evening.AddHours(1), 2400);                    // finished the same evening
+
+        var days = new HistoryQueries(h.Database).Days(Harness.Jon.Id, TimeZoneInfo.Utc, null, null);
+
+        Assert.True(Assert.Single(days[0].Entries).FinishedThatDay);
+        var december = days[1].Entries.ToDictionary(e => e.Item.Name, e => e.FinishedThatDay);
+        Assert.True(december["Episode"]);
+        Assert.False(december["The Matrix"]);
+    }
+
+    [Fact]
     public void DaysCanBeAskedForAMonth()
     {
         using var h = new Harness();

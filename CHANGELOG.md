@@ -3,6 +3,14 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **Include unfinished, under the watch history's summary**, as JellyMold has it. On, as before, the summary under the
+  calendar and the chart counts every film and episode started; off, only those finished that day, as the stats count
+  them, and the usual week with them. The calendar and the chart still show everything started; the picture to share
+  follows the switch. Remembered in the browser.
+- **For apps:** each entry of `GET /Days` says `FinishedThatDay`.
+
 ## 0.16.1 — 2026-12-10 (builds 10.0.16.1 and 12.0.16.1)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.16.1

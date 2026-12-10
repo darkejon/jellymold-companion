@@ -1355,6 +1355,12 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
       either. *Shows finished*, *Shows*, *Top shows*, *All · Films · Shows*. 0.16.0 said series and TV; 0.16.1 says
       show. The API's names (`Series`, `SeriesRow`) are code and stay. "Film" or "movie" is not
       decided yet; the page says film.
+    - **Include unfinished** (the maintainer's call, the same day, as the app's `HistoryUnfinishedToggle`): a switch
+      under the summary beneath the calendar and the chart, on by default. On, it counts every film and episode started,
+      as the calendar and the chart show them; off, only those finished on their day, as the stats count — and the
+      usual week the same way, like with like. The note under it says why the two differ. It shows whenever the month
+      or year has anything, so switching it off cannot take it away; the picture to share follows it. `Days` says
+      `FinishedThatDay` for it: a viewing of the title reached the end on that day.
     - **The weekly rate counts a finished month's days as they are**: November is 30 days. The app's
       `HistorySummary.weekly` counts the day after the month's end as well (31 for November), so a finished month's rate
       there is a little lower than here; told to the app's session.

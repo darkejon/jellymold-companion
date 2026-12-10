@@ -266,8 +266,12 @@ public readonly record struct StatsPeriod(DateTimeOffset? From, DateTimeOffset? 
 /// </summary>
 public sealed record WatchDay(DateOnly Day, IReadOnlyList<DayEntry> Entries);
 
-/// <summary>A film or an episode on a <see cref="WatchDay"/>, and the latest time it was watched that day.</summary>
-public sealed record DayEntry(ItemRef Item, DateTime At);
+/// <summary>
+/// A film or an episode on a <see cref="WatchDay"/>, and the latest time it was watched that day.
+/// <see cref="FinishedThatDay"/> (2026-12-10): a viewing of it reached the end on this day, which is what the stats count.
+/// A film finished last year and started again today is not finished today.
+/// </summary>
+public sealed record DayEntry(ItemRef Item, DateTime At, bool FinishedThatDay);
 
 public sealed record MusicSummary
 {

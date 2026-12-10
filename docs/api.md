@@ -243,8 +243,13 @@ are one title. A tick with no date is on no day. `From` and `To` are days, the f
 every day. **400** for a `From` or `To` that is not a day, or a `To` not after `From`.
 
 ```json
-{ "Days": [ { "Day": "2026-12-05", "Entries": [ { "Item": ItemRef, "At": "2026-12-06T00:58:00Z" } ] } ] }
+{ "Days": [ { "Day": "2026-12-05", "Entries": [ { "Item": ItemRef, "At": "2026-12-06T00:58:00Z", "FinishedThatDay": true } ] } ] }
 ```
+
+**`FinishedThatDay`** (from the release after 0.16.0 — *provisional: its number is not yet set*): a viewing of it reached
+the end on that day, which is what the stats count. A film finished last year and started again today is not finished
+today. For a summary that counts only finished films and episodes, as JellyMold's *Include unfinished* switch does when
+off.
 
 ### `GET /History?From=…&To=…&Kind=Movie,Episode&StartIndex=0&Limit=100`
 

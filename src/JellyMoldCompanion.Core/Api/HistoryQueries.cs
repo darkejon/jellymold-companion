@@ -383,7 +383,9 @@ public sealed partial class HistoryQueries
     /// <paramref name="zone"/> from <paramref name="from"/> up to <paramref name="to"/> (either open) with anything on it,
     /// oldest first, and on each the films and episodes watched then, **each once however often**, the latest first. A
     /// viewing is on the day it finished, or else was last watched, so a film watched over two evenings is on the second,
-    /// and a film watched twice is on both days. Copies of one title are one title. Undated ticks are on no day.
+    /// and a film watched twice is on both days. Copies of one title are one title. Undated ticks are on no day. Each says
+    /// whether it was finished that day — a viewing of it on that day reached the end — for the summary's *Include
+    /// unfinished* switch.
     /// </summary>
     public IReadOnlyList<WatchDay> Days(Guid userId, TimeZoneInfo zone, DateOnly? from, DateOnly? to)
     {
@@ -396,9 +398,9 @@ public sealed partial class HistoryQueries
             .OrderBy(day => day.Key)
             .Select(day => new WatchDay(day.Key, day
                 .GroupBy(x => x.Viewing.GroupKey)
-                .Select(title => title.Select(x => x.Viewing).MaxBy(v => v.When)!)
-                .OrderByDescending(v => v.When)
-                .Select(v => new DayEntry(v.Item, ViewingTime(v.When)))
+                .Select(title => (Latest: title.Select(x => x.Viewing).MaxBy(v => v.When)!, Finished: title.Any(x => x.Viewing.Completed)))
+                .OrderByDescending(t => t.Latest.When)
+                .Select(t => new DayEntry(t.Latest.Item, ViewingTime(t.Latest.When), t.Finished))
                 .ToList()))
             .ToList();
     }

@@ -1557,6 +1557,9 @@
   const HISTORY_VIEW = 'jellymold-stats-history-view';
   const HISTORY_SHOWS = 'jellymold-stats-history-filter';
   const CHART_SPAN = 'jellymold-stats-chart-span';
+  const UNFINISHED = 'jellymold-stats-history-unfinished';
+  /** The summary's *Include unfinished* switch (2026-12-10, the app's): on unless switched off in this browser. */
+  const includesUnfinished = () => read(localStorage, UNFINISHED) !== 'off';
   const where = { calendarMonth: null, chartMonth: null, chartYear: null };
 
   /** The first day of the week here: from the browser where it knows, else Sunday for the places that start there. */
@@ -1586,7 +1589,7 @@
     const answer = await ask(`JellyMold/v1/Days?tz=${encodeURIComponent(state.zone)}${forPerson(person)}`);
     const list = (answer.Days || []).map(d => ({
       key: d.Day,
-      entries: d.Entries.map(e => ({ item: e.Item, at: new Date(e.At), key: d.Day, isSeries: e.Item.Type === 'Episode' })),
+      entries: d.Entries.map(e => ({ item: e.Item, at: new Date(e.At), key: d.Day, isSeries: e.Item.Type === 'Episode', finished: Boolean(e.FinishedThatDay) })),
     }));
     if (state.person === person) state.days = { person, list };
     return list;
@@ -1686,10 +1689,11 @@
       forward: month < thisMonth ? () => go(next) : null,
     });
     const parts = [header, filterNote(filter), calendarGrid(month, byDay)];
-    const summary = historySummary(byDay, month, next);
-    if (!summary.empty) {
+    // Shown whenever the month has anything, so switching *Include unfinished* off cannot take the switch away with it.
+    if (!historySummary(byDay, month, next, true).empty) {
+      const summary = historySummary(byDay, month, next, includesUnfinished());
       const title = `Watched in ${monthName(month, false)}`;
-      parts.push(summaryCard(summary, title, filter));
+      parts.push(summaryCard(summary, title, filter), unfinishedSwitch());
       parts.push(shareWide(() => historyPicture(summary, title, filter, { kind: 'calendar', month, byDay },
         `JellyMold ${monthName(month)}.png`)));
     }
@@ -1848,10 +1852,10 @@
       }),
       barChart(bars, { start: current, end, isMonth, caption, byDay }),
     ];
-    const summary = historySummary(byDay, current, end);
-    if (!summary.empty) {
+    if (!historySummary(byDay, current, end, true).empty) {
+      const summary = historySummary(byDay, current, end, includesUnfinished());
       const heading = `Watched in ${title}`;
-      parts.push(summaryCard(summary, heading, filter));
+      parts.push(summaryCard(summary, heading, filter), unfinishedSwitch());
       parts.push(shareWide(() => historyPicture(summary, heading, filter, { kind: 'chart', bars, start: current, end, isMonth, caption },
         `JellyMold ${title}.png`)));
     }
@@ -2042,13 +2046,18 @@
     How many films, shows and episodes were watched in it, how many a week, and how that compares with the person's
     usual week: the average of the weeks anything was watched in, across the whole history, not every week since the
     first, since history from before recording began is sparse. Counted from the once-a-day entries, as the calendar's
-    days and the chart's bars are, and following the All / Films / TV choice.
+    days and the chart's bars are, and following the All / Films / Shows choice.
+
+    With *Include unfinished* off (the app's switch, 2026-12-10), only what was finished on its day, as the stats page
+    counts: a film finished last year and started again today is not today's. The usual week follows it, like with like.
   */
-  function historySummary(byDay, start, end) {
+  function historySummary(byDay, start, end, unfinished = true) {
     const inPeriod = [];
     let all = 0;
     const weeks = new Set();
-    for (const [key, entries] of byDay) {
+    for (const [key, every] of byDay) {
+      const entries = unfinished ? every : every.filter(e => e.finished);
+      if (!entries.length) continue;
       const d = day(key);
       all += entries.length;
       weeks.add(weekStart(d).getTime());
@@ -2106,6 +2115,22 @@
         compared ? h('p', { class: 'spent' }, compared) : null);
     }
     return h('section', { class: 'hero summary', 'aria-label': title }, parts);
+  }
+
+  /**
+    The switch under the summary card (HistoryUnfinishedToggle in the app): on, the card counts everything started, as
+    the calendar and the chart show it; off, only what was finished, as the stats page counts. Remembered in this
+    browser; the picture to share follows it. In from the card's edges by the card's own inset, so it lines up with what
+    is written on the card.
+  */
+  function unfinishedSwitch() {
+    const box = h('input', { type: 'checkbox', role: 'switch', checked: includesUnfinished(), onchange: event => {
+      write(localStorage, UNFINISHED, event.target.checked ? 'on' : 'off');
+      redrawHistory();
+    } });
+    return h('div', { class: 'unfinished' },
+      h('label', { class: 'toggle' }, h('span', null, 'Include unfinished'), box, h('span', { class: 'toggle-track', 'aria-hidden': 'true' })),
+      h('p', null, 'Films and episodes you started but did not finish. Stats counts only finished ones.'));
   }
 
   /** The Share button at the foot of the calendar and the chart, in the page rather than pinned. */
