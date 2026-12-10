@@ -110,7 +110,7 @@ Whether the plugin is here, and the rules it counts by.
 found, which an ordinary server never is; the server log says why. Without it, an app finds titles elsewhere (Seerr) or
 not at all.
 
-**`statsPeriods`** (from release 0.16.0 — *provisional: the number is the next release's, not yet set*) is in
+**`statsPeriods`** (from release 0.16.0) is in
 `Features` where `/Summary`, `/Films` and `/Series` take a period (`From`, `To`) and `GET /Days` gives the history a day
 at a time ([below](#get-summarytzeuropelondonrecent5fromto)). Without it, a period is ignored and everything is all time.
 
@@ -191,7 +191,7 @@ own `POST /System/Restart`, which has the same trouble with Playback Reporting.
 The stats page in one request. `Tz` is an IANA time zone (UTC if absent or unknown); a day runs 04:00 to 04:00 in it,
 so a 1 a.m. episode belongs to the evening it started. `Recent` (1–50) is how many films and series each list holds.
 
-**A period** (from release 0.16.0, provisional; `statsPeriods`): `From` and `To` (UTC times, `From` in and `To` out; either may be
+**A period** (from release 0.16.0, `statsPeriods`): `From` and `To` (UTC times, `From` in and `To` out; either may be
 left off) count only the viewings in it, as JellyMold's *This month* and *This year* do. Each viewing falls in it by
 **one date, when it finished, or else when it was last watched**, and is never split at the edge: a film started on
 30 November and finished after midnight is December's, all of it. Then everything is counted as for all time — films,
@@ -235,7 +235,7 @@ it, their time the period's and their progress the whole.
 
 ### `GET /Days?Tz=Europe/London&From=2026-12-01&To=2027-01-01`
 
-The watch history a day at a time (from release 0.16.0, provisional; `statsPeriods`), for a calendar or a chart: every day with a film
+The watch history a day at a time (from release 0.16.0, `statsPeriods`), for a calendar or a chart: every day with a film
 or an episode on it, oldest first, and on each what was watched that day, **each title once however often**, the latest
 first. A day runs 04:00 to 04:00 in `Tz`, as the streaks' do; a viewing is on the day it finished, or else was last
 watched, so a film watched twice is on both days and one watched over two evenings is on the second. Copies of one title

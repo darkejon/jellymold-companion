@@ -1352,8 +1352,8 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
       no longer the one chosen.
     - **The maintainer's words, the same day, as the app's** (its `ffcf234`): a whole programme is a **show**, then its
       **seasons** and **episodes** — never "series", "programme" or "TV" on the page, and "show or film" where it can be
-      either. *Shows finished*, *Shows*, *Top shows*, *All · Films · Shows*. Released 0.16.0 still says series and TV;
-      the next release says show. The API's names (`Series`, `SeriesRow`) are code and stay. "Film" or "movie" is not
+      either. *Shows finished*, *Shows*, *Top shows*, *All · Films · Shows*. 0.16.0 said series and TV; 0.16.1 says
+      show. The API's names (`Series`, `SeriesRow`) are code and stay. "Film" or "movie" is not
       decided yet; the page says film.
     - **The weekly rate counts a finished month's days as they are**: November is 30 days. The app's
       `HistorySummary.weekly` counts the day after the month's end as well (31 for November), so a finished month's rate
