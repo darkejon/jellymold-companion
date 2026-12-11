@@ -103,9 +103,9 @@ Whether the plugin is here, and the rules it counts by.
 }
 ```
 
-**`remoteAccess`** (from release 0.18.0 — *provisional: the number is the next release's, not yet set*) is in
-`Features` where `GET /RemoteAccess` answers ([below](#get-remoteaccess)): how this server is reached from outside its
-LAN, for an app's remote access settings. Both builds have it. Without it, an app has only what it can see from outside.
+**`remoteAccess`** (from release 0.18.0) is in `Features` where `GET /RemoteAccess` answers
+([below](#get-remoteaccess)): how this server is reached from outside its LAN, for an app's remote access settings. Both
+builds have it. Without it, an app has only what it can see from outside.
 
 **`titleSearch`** (from release 0.14.0 — *provisional: the number is the next release's, not yet set*) is in
 `Features` where the plugin can find films and shows outside the library through the server's own TMDb provider

@@ -1332,7 +1332,7 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     maintainer's request. The page has three ways in per server, a remote address typed by hand, Tailscale and WireGuard
     built in, and races them away from home; it could not tell "remote connections are turned off" from "not answering",
     or check a WireGuard configuration against the server's network. `GET /RemoteAccess` (`docs/api.md`) says what the app
-    cannot see from outside; `/Info` lists `remoteAccess` (release 0.18.0, provisional).
+    cannot see from outside; `/Info` lists `remoteAccess` (release 0.18.0).
     - **Read as Jellyfin reads it.** Both builds read the same `NetworkConfiguration` (`GetNetworkConfiguration()`, read
       from 10.10.7's and 12.1's source, which agree), so there is no difference between them. The published addresses
       are parsed as Jellyfin's `NetworkManager` parses them, and one given at startup (`JELLYFIN_PublishedServerUrl`,

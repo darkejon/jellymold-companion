@@ -418,7 +418,7 @@ downloaded), and a long history such as JRDisk's.
 
 ## Remote access details for JellyMold — 2026-12-11
 
-`GET /RemoteAccess`, for the app's Remote access page (design §19, decision 33). Not released yet: 0.18.0 is provisional.
+`GET /RemoteAccess`, for the app's Remote access page (design §19, decision 33). Released in 0.18.0.
 
 Checked: unit tests for published addresses read as Jellyfin reads them (a startup address replacing them, `all`
 replacing the rest, an entry Jellyfin cannot split emptying the list), the LAN networks and their fallback, the address
