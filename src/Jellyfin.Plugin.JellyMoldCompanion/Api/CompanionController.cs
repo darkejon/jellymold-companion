@@ -85,6 +85,8 @@ public sealed class CompanionController : CompanionControllerBase
                 "seasonReviews",
                 // Summary, Films and Series for a period (From, To), and GET /Days for a calendar or a chart (2026-12-10).
                 "statsPeriods",
+                // GET /RemoteAccess: how this server is reached from outside, for the app's Remote access page (2026-12-11).
+                "remoteAccess",
             }.Concat(_ratings.Offering ? ["ratings"] : Array.Empty<string>())
                 // "episodeNotifications" while the plugin tells JellyMold apps about new episodes (§16 idea 16): the app
                 // offers its "Each episode" switch only where it is listed.

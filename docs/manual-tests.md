@@ -415,3 +415,32 @@ downloaded), and a long history such as JRDisk's.
 | 7a | Under the summary beneath the calendar, switch **Include unfinished** off, then on | Off: the figures fall to what was finished (a film given up on, or started again after finishing it before, no longer counts), and the weekly rate with them; the calendar itself unchanged; **Share**'s picture the same as the card. On: as before. The choice kept after reloading the page |
 | 8 | The same page on JRDisk, from another computer on the network (`http://192.168.4.126:8096/JellyMold/Stats`), once a release with this is installed | Everything as above; **Save image** is the only way to share, since the address is plain http |
 | 9 | On an iPhone, the same page on the local server's network address | The period and Share on one row; the calendar's days readable; **Save image** the only way to share, since that address is plain http |
+
+## Remote access details for JellyMold — 2026-12-11
+
+`GET /RemoteAccess`, for the app's Remote access page (design §19, decision 33). Not released yet: 0.18.0 is provisional.
+
+Checked: unit tests for published addresses read as Jellyfin reads them (a startup address replacing them, `all`
+replacing the rest, an entry Jellyfin cannot split emptying the list), the LAN networks and their fallback, the address
+filter, the networks of the Mac mini, of a NAS sharing its host's network and of a bridged container, bridge names on
+Linux, macOS and Windows, Tailscale on Linux, macOS and Windows and carrier-grade NAT that is not Tailscale, MagicDNS
+names, and each sign of a container. `tools/remote-access-check.py` on the Docker 10.10.7 server, as `admin` and
+`viewer`, with `--write --toggle-remote`: the answer agrees with Jellyfin's network settings before, during and after a
+change, and the settings file is the same byte for byte afterwards. The same on the local 12.1 server as `claude`, with
+`--write` (not `--toggle-remote`): its Wi-Fi network alone (`192.168.4.0/22`, OrbStack's bridges left out), `InContainer`
+false, and the settings as they were afterwards; Jellyfin 12.1 adds `<EnableUPnP>false</EnableUPnP>` to `network.xml`
+whenever it saves them, a setting it no longer reads. By hand on the Docker server: `InContainer` true and
+the container's own network; with `JELLYFIN_PublishedServerUrl` set, one published address for `all`; with a second
+network in `100.64.50.0/24`, that address neither a local network nor Tailscale; with the Mac counted as outside and
+remote connections off, 503 with an empty body to signing in and to signed-in requests, and 401 to the plugin's
+endpoints with no sign-in. Not checked: a server with Tailscale on it (nothing here runs Tailscale), Podman, LXC,
+Kubernetes and Windows.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Once a release with this is on JRDisk, run the read-only check against it as an admin (`tools/remote-access-check.py --server http://192.168.4.126:8096`), and compare its answer with Dashboard → Networking | *Allow remote connections* matches `RemoteAccessEnabled`; the published server URIs match `PublishedAddresses`; `LocalNetworks` holds `192.168.4.126`, unless Jellyfin's container is on Docker's own network, when it holds the container's address and `InContainer` is true |
+| 2 | In JellyMold, once it reads this, JRDisk's Remote access page signed in as a household member who is not an admin | The same as for an admin |
+| 3 | If Tailscale runs on JRDisk and Jellyfin's container shares the NAS's network | `Tailscale.Address` is JRDisk's address in the Tailscale admin console |
+| 4 | With remote connections off on a test server, reach it from JellyMold over Tailscale built in, straight to the server's Tailscale address | JellyMold says remote connections are turned off, not that the server is not answering |
+| 5 | In JellyMold, a WireGuard configuration whose `AllowedIPs` leave out the server's network | JellyMold says the configuration does not reach the server's network |
+

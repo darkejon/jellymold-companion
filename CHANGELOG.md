@@ -3,6 +3,14 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **For apps: how this server is reached from outside**, for JellyMold's Remote access page. `GET /RemoteAccess` says
+  whether Jellyfin allows remote connections and which networks it counts as its LAN, whether an address filter is on,
+  the published server addresses (including one set by `JELLYFIN_PublishedServerUrl`), the base URL, the networks the
+  server is on, its Tailscale address, and whether it runs in a container. Any signed-in person can read it. `/Info` lists
+  `remoteAccess`.
+
 ## 0.17.1 — 2026-12-10 (builds 10.0.17.1 and 12.0.17.1)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.17.1

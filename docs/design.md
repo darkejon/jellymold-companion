@@ -719,6 +719,7 @@ the repository during Phase 1 — it is what the app integration is built from.
 | `POST /Reviews` · `POST /History/OtherServers` | Ratings of titles from anywhere, and a person's history from other servers (§7a). |
 | `GET /Titles/Search?Term&Types&Limit` · `GET /Titles/Series/{tmdbId}/Seasons` | Films and shows outside the library, and a show's seasons, from TMDB through the server's own TMDb provider, for rating something watched elsewhere (§19, decision 29). |
 | `GET /Imports` · `POST /Imports/{source}/Preview` · `POST /Imports/{id}/Commit` · `POST /Imports/{id}/Undo` | §8. |
+| `GET /RemoteAccess` | How the server is reached from outside its LAN: remote connections on or off, who counts as on the LAN, the published addresses, the server's networks, its Tailscale address, and whether it runs in a container (§19, decision 33). |
 | `GET /Admin/Status` · `POST /Admin/Backups` · `POST /Admin/Restore` | Admin: database size and health, back up now, restore. |
 
 ### `GET /Summary`
@@ -914,6 +915,9 @@ The settings page is in that menu too, as **JellyMold Companion** (`settings` ic
 - **Whether a person is linked to Jellyfin's Trakt plugin** is read from that plugin's settings, in memory, only to
   answer yes or no to that person (§19, 24). Its tokens are tested for being there, and never kept, copied, logged or
   returned.
+- **How the server is reached from outside** (`GET /RemoteAccess`, §19 decision 33) is told to anyone signed in: the
+  server's networks and addresses, and whether remote connections and an address filter are on, but never the filter's
+  addresses. A person setting up their own phone needs it, and Jellyfin already gives its LAN address to anyone who asks.
 - **Nothing leaves the server** except what a person deliberately connects (Trakt, Simkl) and what they
   export.
 - Jellyfin's API conventions are followed for errors (401, 403, 404, 400 with a reason) so the app's error
@@ -1321,6 +1325,42 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     quiz leaderboard (§16 idea 2), an opt-in per person, off until they say so, in a table of its own, and a read of
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
+
+### Decided 2026-12-11
+
+33. **How the server is reached from outside, for JellyMold's Remote access page**, asked for by the app's session at the
+    maintainer's request. The page has three ways in per server, a remote address typed by hand, Tailscale and WireGuard
+    built in, and races them away from home; it could not tell "remote connections are turned off" from "not answering",
+    or check a WireGuard configuration against the server's network. `GET /RemoteAccess` (`docs/api.md`) says what the app
+    cannot see from outside; `/Info` lists `remoteAccess` (release 0.18.0, provisional).
+    - **Read as Jellyfin reads it.** Both builds read the same `NetworkConfiguration` (`GetNetworkConfiguration()`, read
+      from 10.10.7's and 12.1's source, which agree), so there is no difference between them. The published addresses
+      are parsed as Jellyfin's `NetworkManager` parses them, and one given at startup (`JELLYFIN_PublishedServerUrl`,
+      read from the host's configuration) replaces them, as it does in Jellyfin.
+    - **Remote connections off is a 503 with an empty body**, for every request from outside `LanNetworks`, sign-in
+      included; a request with no sign-in to an endpoint that needs one gets 401 first (checked on 10.10.7 by making the
+      Mac count as outside; in 12.1's source). So the app learns the setting at home and keeps it.
+    - **Who counts as on the LAN is given too** (`LanNetworks`), and whether an address filter is on: with remote
+      connections off, a request to the server's own Tailscale address is refused, because `100.64.0.0/10` is not a
+      private range, while one through a subnet router or a WireGuard server that translates addresses arrives from the
+      LAN and is let in. The filter's own addresses are not given.
+    - **The server's networks leave out bridges to containers and virtual machines**, by name (Docker, libvirt, LXC,
+      Kubernetes' network plugins, VirtualBox, VMware; macOS's `bridge100` and up, which OrbStack has on the Mac mini; WSL's
+      and Hyper-V's own switches), and loopback, link-local and the Tailscale range. Jellyfin's own list of virtual
+      interfaces is not used: its default, `veth` in any case, also takes Windows' `vEthernet (…)`, which can be the real
+      network. Each network is given with the server's address on it, since a WireGuard `AllowedIPs` of that one address
+      is enough.
+    - **Tailscale is an address in `100.64.0.0/10` on Tailscale's interface or on one holding that address alone**, so a
+      carrier-grade NAT address on an ordinary network is neither Tailscale nor a local network. Its MagicDNS name only
+      where the server's resolver gives it, by a reverse lookup of at most two seconds, remembered ten minutes.
+    - **A container** is told by any of Docker's, Podman's or systemd's marker files, a `container` or Kubernetes
+      environment variable, a runtime in `/proc/1/cgroup`, or `/etc/hostname`, `/etc/hosts` or `/etc/resolv.conf`
+      mounted in from outside, which is what shows it under cgroup v2. A host running containers is not one: its mount
+      table lists theirs, but none over its own `/etc`.
+    - **Any signed-in person may ask**, not only admins (the maintainer's call, the same day: *"Anyone signed in can read
+      it"*): everyone in a household sets up their own phone, nothing in it is about an account, and Jellyfin's
+      anonymous `/System/Info/Public` already gives the LAN address, and the external published address to a caller from
+      outside.
 
 ### Decided 2026-12-10
 

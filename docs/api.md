@@ -103,6 +103,10 @@ Whether the plugin is here, and the rules it counts by.
 }
 ```
 
+**`remoteAccess`** (from release 0.18.0 — *provisional: the number is the next release's, not yet set*) is in
+`Features` where `GET /RemoteAccess` answers ([below](#get-remoteaccess)): how this server is reached from outside its
+LAN, for an app's remote access settings. Both builds have it. Without it, an app has only what it can see from outside.
+
 **`titleSearch`** (from release 0.14.0 — *provisional: the number is the next release's, not yet set*) is in
 `Features` where the plugin can find films and shows outside the library through the server's own TMDb provider
 ([Titles outside the library](#titles-outside-the-library-decided-2026-12-08)): `GET /Titles/Search` and
@@ -814,6 +818,65 @@ A hundred years ago there were
 The home screen in one request: `{ "ContinueWatching": [BaseItemDto], "NextUp": [BaseItemDto], "Latest": [{ "Library":
 BaseItemDto, "Items": [BaseItemDto] }] }`. The items are **Jellyfin's own item objects**, exactly as its endpoints give
 them, with `ProviderIds`, `UserData` and images — read them with the code that reads Jellyfin.
+
+### `GET /RemoteAccess`
+
+How this server is reached from outside its LAN (design §19, decision 33): Jellyfin's network settings, and the server's
+own networks, which an app cannot see from outside. For an app's remote access settings, and for telling a person why a
+route does not work. Any signed-in person may ask, and an API key; nothing in it is about anyone's account. Read from the
+settings and the system each time, so it is current.
+
+```json
+{
+  "RemoteAccessEnabled": true,
+  "RemoteAddressFilter": "allow",
+  "LanNetworks": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+  "PublishedAddresses": [ { "For": "external", "Address": "https://jellyfin.example.com" } ],
+  "BaseUrl": "/jellyfin",
+  "LocalNetworks": [ { "Network": "192.168.4.0/24", "Address": "192.168.4.126", "Interface": "eth0" } ],
+  "Tailscale": { "Address": "100.101.102.103", "HostName": "jrdisk.tail1234.ts.net" },
+  "InContainer": false
+}
+```
+
+`RemoteAddressFilter`, `BaseUrl`, `Tailscale` and `Tailscale.HostName` are left out when they have no value.
+
+- **`RemoteAccessEnabled`** — Jellyfin's *Allow remote connections to this server* (Dashboard › Networking). When it is
+  false, Jellyfin refuses every request from an address outside `LanNetworks` with **503 and an empty body**, signing in
+  included. A request to one of this plugin's endpoints with no sign-in gets 401 instead. Read this at home and keep it:
+  away from home, with remote connections off, the app cannot ask.
+- **`RemoteAddressFilter`** — `allow` or `block` when Jellyfin's *Remote IP address filter* is in use. With `allow`, only
+  the addresses it lists can connect from outside the LAN; with `block`, those it lists cannot. A refused request gets
+  the same 503 with an empty body. The addresses in the filter are not given.
+- **`LanNetworks`** — the networks Jellyfin counts as its LAN, which it lets in with remote connections off: the *LAN
+  networks* setting, or, where that is empty, the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and
+  `fec0::/10` and `fc00::/7` where IPv6 is on). An address the setting excludes with `!` is not listed.
+  - **Tailscale addresses (`100.64.0.0/10`) are not private**, so with remote connections off, Jellyfin refuses an app
+    that reaches the server's own Tailscale address, unless `LanNetworks` covers the app's Tailscale address.
+  - A request that comes through a Tailscale subnet router, or a WireGuard server on the LAN that translates addresses
+    (wg-easy does), arrives from that device's LAN address and is let in.
+- **`PublishedAddresses`** — Jellyfin's published server addresses, each with the clients it is given to (`For`): `all`,
+  `external` (clients outside the LAN), `internal` (clients on it), a network (`100.64.0.0/10`), or an interface's name.
+  `Address` is as the admin wrote it, without a trailing slash: usually a whole address; a host alone (`jrdisk`) is one
+  Jellyfin completes with its own scheme, port and base URL.
+  - One given when Jellyfin starts, by `JELLYFIN_PublishedServerUrl` or `--published-server-url` (common in Docker),
+    replaces the setting's list, and is given here as one entry for `all`.
+  - Jellyfin ignores the whole list when one entry is not `for=address` with a single `=`, so the list here is empty then.
+- **`BaseUrl`** — Networking › *Base URL*, starting with `/`. Every address on the server starts with it.
+- **`LocalNetworks`** — each IPv4 network the server has an address on, with that address and the interface's name.
+  Left out: loopback, link-local addresses, the Tailscale range, and bridges to containers and virtual machines on the
+  same computer (Docker's `docker0`, `br-…` and `veth…`; libvirt, LXC and the like; on macOS, `bridge100` and up). A
+  WireGuard configuration reaches the server when its `AllowedIPs` cover one of these `Address`es.
+- **`Tailscale`** — the server's own address on a tailnet, where Tailscale runs on the same computer: an IPv4 address in
+  `100.64.0.0/10` on Tailscale's interface, or on an interface holding that one address, as on macOS. Absent where there
+  is none; the server may still be reached through a subnet router. **`HostName`** is its MagicDNS name, given only when
+  the server's own resolver answers for it (the server uses Tailscale's DNS), so it is often absent.
+- **`InContainer`** — Jellyfin runs in a container (Docker, Podman, Kubernetes, LXC). Then `LocalNetworks` and
+  `Tailscale` describe the container. A container on Docker's own network shows that network (`172.17.0.0/16`, say) and
+  no Tailscale, whatever the computer has; one that shares the computer's network (Docker's `host` network, Synology's
+  *Use the same network as Docker Host*) shows the computer's.
+
+Jellyfin also answers 503 for a few seconds while it starts.
 
 ### The stats page on the web (design §16 idea 12)
 

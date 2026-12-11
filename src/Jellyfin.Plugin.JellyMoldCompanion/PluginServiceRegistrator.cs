@@ -46,6 +46,9 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         // Films and shows outside the library, through the server's own TMDb provider, for rating them (/Titles).
         serviceCollection.AddSingleton<TitleLookup>();
 
+        // How this server is reached from outside, for JellyMold's Remote access page (/RemoteAccess).
+        serviceCollection.AddSingleton<RemoteAccessReader>();
+
         // Restarting Jellyfin, in quiet hours, to finish the plugin's own update.
         serviceCollection.AddSingleton<UpdateRestarter>();
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<UpdateRestarter>());
