@@ -135,7 +135,8 @@ try:
           and all(set(n) == {"Network", "Address", "Interface"} for n in answer["LocalNetworks"])
           and all(set(p) == {"For", "Address"} for p in answer["PublishedAddresses"])
           and answer.get("RemoteAddressFilter") in (None, "allow", "block")
-          and (answer.get("Tailscale") is None or isinstance(answer["Tailscale"].get("Address"), str)))
+          and (answer.get("Tailscale") is None or (isinstance(answer["Tailscale"].get("Address"), str)
+                                                   and isinstance(answer["Tailscale"].get("Userspace"), bool))))
     check("each local network holds its address", all(
         ipaddress.ip_address(n["Address"]) in ipaddress.ip_network(n["Network"]) for n in answer["LocalNetworks"]))
     check("no local network is loopback, link-local or Tailscale's", not any(

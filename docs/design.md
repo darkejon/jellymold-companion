@@ -918,6 +918,8 @@ The settings page is in that menu too, as **JellyMold Companion** (`settings` ic
 - **How the server is reached from outside** (`GET /RemoteAccess`, §19 decision 33) is told to anyone signed in: the
   server's networks and addresses, and whether remote connections and an address filter are on, but never the filter's
   addresses. A person setting up their own phone needs it, and Jellyfin already gives its LAN address to anyone who asks.
+  Tailscale's status is read for it (decision 34), by Tailscale's local socket and only to read: of it, only the
+  server's own Tailscale address, its name and whether it has an interface are kept, and the status is never logged.
 - **Nothing leaves the server** except what a person deliberately connects (Trakt, Simkl) and what they
   export.
 - Jellyfin's API conventions are followed for errors (401, 403, 404, 400 with a reason) so the app's error
@@ -1361,6 +1363,29 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
       it"*): everyone in a household sets up their own phone, nothing in it is about an account, and Jellyfin's
       anonymous `/System/Info/Public` already gives the LAN address, and the external published address to a caller from
       outside.
+
+34. **Tailscale is asked directly** (the maintainer's call, the same day: *"Ask Tailscale directly"*). JRDisk has
+    Tailscale installed, but 0.18.0 reported none there: on DSM 7 the Tailscale package runs in userspace mode, with no
+    network interface, unless an admin runs its `configure-host` step as root (its start script adds
+    `--tun=userspace-networking` when `/dev/net/tun` is missing). Most Synology owners will be the same.
+    - **Companion reads Tailscale's status through its local API**, the socket Tailscale's own `tailscale status` uses:
+      `GET /localapi/v0/status?peers=false`, with the host `local-tailscaled.sock`. The sockets tried are Tailscale's own
+      defaults (`paths.DefaultTailscaledSocket`): a Synology under DSM 7, then DSM 6, a QNAP, Linux, and the open-source
+      tailscaled on macOS. A socket whose folder is not there is no Tailscale. Two seconds at most, remembered a minute.
+    - **Reading is open to any program on the computer**, from Tailscale's source: the socket is made `0666`, and on
+      Linux and macOS any local caller on it may read (`ipnserver`); changing anything needs root or Tailscale's
+      operator. On a Synology, Tailscale's package runs as its own user, `tailscale`, and whether Jellyfin's package user
+      can reach the socket's folder (`/var/packages/Tailscale/var`) is not known until it is tried there. Where it
+      cannot, why is logged once.
+    - **Tailscale's answer stands when it gives one**: connected with an IPv4 address, that address and its MagicDNS
+      name; not connected, no Tailscale, whatever an interface holds. Only when no Tailscale answers are the interfaces
+      looked at, as before (decision 33).
+    - **`Userspace`** says Tailscale has no interface (its `TUN` is false; for a Tailscale too old to say, no interface
+      holds its address). The app needs it because a visitor over Tailscale may then reach Jellyfin from the server
+      itself, which Jellyfin counts as local, so "remote connections are off" would be the wrong reason to give. That
+      is likely from Tailscale's design and not yet tested.
+    - Nothing else in the status is used. The status names the tailnet's owner; Companion keeps only the address, the
+      name and `TUN`, and never logs the status.
 
 ### Decided 2026-12-10
 

@@ -36,7 +36,10 @@ public sealed record PublishedAddress(string For, string Address);
 public sealed record LocalNetwork(string Network, string Address, string Interface);
 
 /// <summary>The server's own address on a tailnet, and its name there when that can be told.</summary>
-public sealed record TailscaleAddress(string Address, string? HostName);
+/// <param name="Userspace">Tailscale has no network interface on the server (its userspace mode, how it runs on a
+/// Synology under DSM 7 until its <c>configure-host</c> step is run): then the server is reached through Tailscale
+/// itself, and Jellyfin may not see a visitor's own Tailscale address.</param>
+public sealed record TailscaleAddress(string Address, string? HostName, bool Userspace = false);
 
 /// <summary>What <c>GET /JellyMold/v1/RemoteAccess</c> answers (decided 2026-12-11, design §19 decision 33).</summary>
 public sealed record RemoteAccessInfo(
@@ -82,7 +85,10 @@ public static class RemoteAccess
         "vEthernet (WSL", "vEthernet (Default Switch)", "VirtualBox Host-Only", "VMware Network Adapter",
     ];
 
-    public static RemoteAccessInfo Describe(NetworkSettings settings, IReadOnlyList<InterfaceAddress> interfaces, bool inContainer) =>
+    /// <param name="asked">What Tailscale said when asked (<see cref="TailscaleStatus"/>), or null when no Tailscale
+    /// answered: then its address is looked for on the interfaces.</param>
+    public static RemoteAccessInfo Describe(
+        NetworkSettings settings, IReadOnlyList<InterfaceAddress> interfaces, bool inContainer, TailscaleState? asked = null) =>
         new(
             settings.EnableRemoteAccess,
             AddressFilter(settings),
@@ -90,7 +96,8 @@ public static class RemoteAccess
             Published(settings, interfaces),
             string.IsNullOrWhiteSpace(settings.BaseUrl) ? null : settings.BaseUrl,
             LocalNetworks(interfaces),
-            Tailscale(interfaces) is { } tailscale ? new TailscaleAddress(tailscale.ToString(), null) : null,
+            asked is not null ? Tailscale(asked, interfaces)
+                : Tailscale(interfaces) is { } tailscale ? new TailscaleAddress(tailscale.ToString(), null) : null,
             inContainer);
 
     /// <summary>
@@ -205,6 +212,22 @@ public static class RemoteAccess
             .ToList();
         return (candidates.FirstOrDefault(i => i.Interface.Contains("tailscale", StringComparison.OrdinalIgnoreCase))
                 ?? candidates.FirstOrDefault(i => i.PrefixLength == 32))?.Address;
+    }
+
+    /// <summary>
+    /// The server on its tailnet as Tailscale itself gives it: none unless Tailscale is connected with an IPv4 address.
+    /// It is in userspace mode when it says it has no network interface; a Tailscale too old to say is in userspace mode
+    /// when no interface holds its address.
+    /// </summary>
+    public static TailscaleAddress? Tailscale(TailscaleState asked, IReadOnlyList<InterfaceAddress> interfaces)
+    {
+        if (!asked.Running || asked.Address is null)
+        {
+            return null;
+        }
+
+        var userspace = asked.Tun is { } tun ? !tun : !interfaces.Any(i => i.Address.ToString() == asked.Address);
+        return new TailscaleAddress(asked.Address, asked.Name, userspace);
     }
 
     /// <summary>

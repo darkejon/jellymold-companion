@@ -436,11 +436,36 @@ remote connections off, 503 with an empty body to signing in and to signed-in re
 endpoints with no sign-in. Not checked: a server with Tailscale on it (nothing here runs Tailscale), Podman, LXC,
 Kubernetes and Windows.
 
+On JRDisk (Jellyfin 12.4.0, the Synology package), 2026-12-11: row 1 passed, read-only, as an admin. `LocalNetworks`
+held `192.168.4.126` on `eth1` and `10.100.0.2` on `tun0`, the NAS's outgoing OpenVPN connection, which the app leaves
+out. `InContainer` was false, which is correct for the package. There was no `Tailscale`, though Tailscale is installed:
+on DSM 7 it has no interface until its `configure-host` step is run, and it had not been.
+
 | # | Do this | Expect |
 |---|---|---|
 | 1 | Once a release with this is on JRDisk, run the read-only check against it as an admin (`tools/remote-access-check.py --server http://192.168.4.126:8096`), and compare its answer with Dashboard → Networking | *Allow remote connections* matches `RemoteAccessEnabled`; the published server URIs match `PublishedAddresses`; `LocalNetworks` holds `192.168.4.126`, unless Jellyfin's container is on Docker's own network, when it holds the container's address and `InContainer` is true |
 | 2 | In JellyMold, once it reads this, JRDisk's Remote access page signed in as a household member who is not an admin | The same as for an admin |
-| 3 | If Tailscale runs on JRDisk and Jellyfin's container shares the NAS's network | `Tailscale.Address` is JRDisk's address in the Tailscale admin console |
+| 3 | Only if Tailscale's `configure-host` step is ever run on JRDisk (it changes the NAS, so it is the maintainer's call) | `Tailscale.Address` is JRDisk's address in the Tailscale admin console. Without that step 0.18.0 shows none (seen 2026-12-11); for later releases see *Tailscale asked directly* below |
 | 4 | With remote connections off on a test server, reach it from JellyMold over Tailscale built in, straight to the server's Tailscale address | JellyMold says remote connections are turned off, not that the server is not answering |
 | 5 | In JellyMold, a WireGuard configuration whose `AllowedIPs` leave out the server's network | JellyMold says the configuration does not reach the server's network |
+
+## Tailscale asked directly — 2026-12-11
+
+`GET /RemoteAccess` asks Tailscale for its status through Tailscale's own socket (design §19, decision 34). Not yet
+released.
+
+Checked: unit tests for Tailscale's status (connected, not connected, too old to say whether it has an interface, IPv6
+only, anything that is not a status), for its answer beside the interfaces, and for asking over a real socket (the
+request Tailscale's own tools send, a refusal, a socket nobody listens on, one Jellyfin may not open, no answer in time,
+a folder with no socket, and the first Tailscale that answers). On the Docker 10.10.7 server, with a stand-in for
+tailscaled at a Synology's socket path: `Tailscale` with the address, the name and `Userspace` true; `Userspace` false
+when it says it has an interface; none when it is not signed in, and none when it refuses, with one line in Jellyfin's
+log; a Tailscale folder with no socket says nothing, and a socket left behind is logged as `ConnectionRefused`. The read
+check passed in each as `admin`, and as `viewer` too with the stand-in answering as a Synology. Not checked: a real Tailscale anywhere, and whether Jellyfin's package
+user may reach Tailscale's socket on a Synology.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Once a build with this is on JRDisk, run the read-only check against it as an admin (`tools/remote-access-check.py --server http://192.168.4.126:8096`) | `Tailscale.Address` is JRDisk's address in the Tailscale admin console, `HostName` its MagicDNS name, `Userspace` true. If there is no `Tailscale`, Jellyfin's log has a line *Tailscale's status could not be read at …* saying why |
+| 2 | With JellyMold on a phone off Wi-Fi, reach JRDisk over Tailscale, and look at the address Jellyfin records for that phone's session | If it is `127.0.0.1`, Jellyfin sees visitors over Tailscale as coming from the server itself, and remote connections off does not stop them; tell the app's session either way |
 

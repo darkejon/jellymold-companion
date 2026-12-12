@@ -834,7 +834,7 @@ settings and the system each time, so it is current.
   "PublishedAddresses": [ { "For": "external", "Address": "https://jellyfin.example.com" } ],
   "BaseUrl": "/jellyfin",
   "LocalNetworks": [ { "Network": "192.168.4.0/24", "Address": "192.168.4.126", "Interface": "eth0" } ],
-  "Tailscale": { "Address": "100.101.102.103", "HostName": "jrdisk.tail1234.ts.net" },
+  "Tailscale": { "Address": "100.101.102.103", "HostName": "jrdisk.tail1234.ts.net", "Userspace": true },
   "InContainer": false
 }
 ```
@@ -867,10 +867,20 @@ settings and the system each time, so it is current.
   Left out: loopback, link-local addresses, the Tailscale range, and bridges to containers and virtual machines on the
   same computer (Docker's `docker0`, `br-…` and `veth…`; libvirt, LXC and the like; on macOS, `bridge100` and up). A
   WireGuard configuration reaches the server when its `AllowedIPs` cover one of these `Address`es.
-- **`Tailscale`** — the server's own address on a tailnet, where Tailscale runs on the same computer: an IPv4 address in
-  `100.64.0.0/10` on Tailscale's interface, or on an interface holding that one address, as on macOS. Absent where there
-  is none; the server may still be reached through a subnet router. **`HostName`** is its MagicDNS name, given only when
-  the server's own resolver answers for it (the server uses Tailscale's DNS), so it is often absent.
+- **`Tailscale`** — the server's own address on a tailnet, where Tailscale runs on the same computer. Companion asks
+  Tailscale itself first, through the socket Tailscale's own `tailscale status` uses (Linux, a Synology or QNAP, and the
+  open-source tailscaled on macOS). That finds it on a Synology, where Tailscale usually has no network interface. Where
+  no Tailscale answers, Companion looks on the interfaces for an IPv4 address in `100.64.0.0/10` on Tailscale's
+  interface, or on an interface holding that one address, as Tailscale's apps for macOS and Windows have. Absent when
+  Tailscale is not connected or not on this computer; the server may still be reached through a subnet router.
+  - **`HostName`** — its MagicDNS name. Tailscale gives it when asked. Found on an interface, it is given only when the
+    server's own resolver answers for it (the server uses Tailscale's DNS), so it is often absent then.
+  - **`Userspace`** (from the release after 0.18.0) — true when Tailscale has no network interface on the server: its
+    userspace mode, how it runs on a Synology under DSM 7 until an admin runs Tailscale's `configure-host` step as root.
+    The server still answers over the tailnet. Jellyfin may then see visitors over Tailscale as coming from the server
+    itself, which it always counts as local; that is not tested, so do not tell a person it is so.
+  - Where Jellyfin may not read Tailscale's socket, Companion writes why in Jellyfin's log, once, and looks on the
+    interfaces instead, which on a Synology find nothing.
 - **`InContainer`** — Jellyfin runs in a container (Docker, Podman, Kubernetes, LXC). Then `LocalNetworks` and
   `Tailscale` describe the container. A container on Docker's own network shows that network (`172.17.0.0/16`, say) and
   no Tailscale, whatever the computer has; one that shares the computer's network (Docker's `host` network, Synology's

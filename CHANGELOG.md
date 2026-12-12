@@ -3,6 +3,13 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **Tailscale on a Synology is found.** `GET /RemoteAccess` now asks Tailscale itself for the server's address and
+  MagicDNS name, through the socket Tailscale's own `tailscale status` uses. On a Synology, Tailscale usually runs
+  without a network interface, so 0.18.0 reported none there. The new `Tailscale.Userspace` says when Tailscale has no
+  interface of its own. Where Jellyfin may not read Tailscale's socket, the reason goes in Jellyfin's log once.
+
 ## 0.18.0 — 2026-12-11 (builds 10.0.18.0 and 12.0.18.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.18.0
