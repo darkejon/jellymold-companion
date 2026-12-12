@@ -451,8 +451,8 @@ on DSM 7 it has no interface until its `configure-host` step is run, and it had 
 
 ## Tailscale asked directly — 2026-12-11
 
-`GET /RemoteAccess` asks Tailscale for its status through Tailscale's own socket (design §19, decision 34). Not yet
-released.
+`GET /RemoteAccess` asks Tailscale for its status through Tailscale's own socket (design §19, decision 34). Released in
+0.18.1.
 
 Checked: unit tests for Tailscale's status (connected, not connected, too old to say whether it has an interface, IPv6
 only, anything that is not a status), for its answer beside the interfaces, and for asking over a real socket (the

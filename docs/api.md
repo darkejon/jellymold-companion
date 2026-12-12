@@ -875,7 +875,7 @@ settings and the system each time, so it is current.
   Tailscale is not connected or not on this computer; the server may still be reached through a subnet router.
   - **`HostName`** — its MagicDNS name. Tailscale gives it when asked. Found on an interface, it is given only when the
     server's own resolver answers for it (the server uses Tailscale's DNS), so it is often absent then.
-  - **`Userspace`** (from the release after 0.18.0) — true when Tailscale has no network interface on the server: its
+  - **`Userspace`** (from release 0.18.1) — true when Tailscale has no network interface on the server: its
     userspace mode, how it runs on a Synology under DSM 7 until an admin runs Tailscale's `configure-host` step as root.
     The server still answers over the tailnet. Jellyfin may then see visitors over Tailscale as coming from the server
     itself, which it always counts as local; that is not tested, so do not tell a person it is so.
