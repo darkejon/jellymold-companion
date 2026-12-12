@@ -464,6 +464,11 @@ log; a Tailscale folder with no socket says nothing, and a socket left behind is
 check passed in each as `admin`, and as `viewer` too with the stand-in answering as a Synology. Not checked: a real Tailscale anywhere, and whether Jellyfin's package
 user may reach Tailscale's socket on a Synology.
 
+On JRDisk (Jellyfin 12.4.0, the Synology package, DSM 7), 2026-12-12, with 0.18.1: row 1 passed, read-only, as an admin.
+`Tailscale` held the NAS's tailnet address, its MagicDNS name and `Userspace` true, so Jellyfin's package user may read
+Tailscale's socket there, and Tailscale runs there with no interface. The address came from Tailscale itself; it was not
+compared with the admin console. `LocalNetworks` was unchanged: `eth1` and `tun0`. Row 2 is still to do.
+
 | # | Do this | Expect |
 |---|---|---|
 | 1 | Once a build with this is on JRDisk, run the read-only check against it as an admin (`tools/remote-access-check.py --server http://192.168.4.126:8096`) | `Tailscale.Address` is JRDisk's address in the Tailscale admin console, `HostName` its MagicDNS name, `Userspace` true. If there is no `Tailscale`, Jellyfin's log has a line *Tailscale's status could not be read at …* saying why |

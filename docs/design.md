@@ -1374,9 +1374,9 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
       tailscaled on macOS. A socket whose folder is not there is no Tailscale. Two seconds at most, remembered a minute.
     - **Reading is open to any program on the computer**, from Tailscale's source: the socket is made `0666`, and on
       Linux and macOS any local caller on it may read (`ipnserver`); changing anything needs root or Tailscale's
-      operator. On a Synology, Tailscale's package runs as its own user, `tailscale`, and whether Jellyfin's package user
-      can reach the socket's folder (`/var/packages/Tailscale/var`) is not known until it is tried there. Where it
-      cannot, why is logged once.
+      operator. On a Synology, Tailscale's package runs as its own user, `tailscale`, and Jellyfin's package user can
+      reach the socket's folder (`/var/packages/Tailscale/var`): 0.18.1 read Tailscale's status on JRDisk, under DSM 7,
+      on 2026-12-12. Where a server's Jellyfin cannot, why is logged once.
     - **Tailscale's answer stands when it gives one**: connected with an IPv4 address, that address and its MagicDNS
       name; not connected, no Tailscale, whatever an interface holds. Only when no Tailscale answers are the interfaces
       looked at, as before (decision 33).
