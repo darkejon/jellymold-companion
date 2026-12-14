@@ -10,11 +10,14 @@
 //   blob1    the release: "0.9.0"
 //   blob2    the Jellyfin version the server names in its request ("10.10.7"), "browser" for a person downloading it
 //            by hand, or "other"
-//   blob3    "server", or "check" for our own check after publishing (tools/check-release.sh)
+//   blob3    "server"; "check" for our own check after publishing (tools/check-release.sh); or, since 14 December
+//            2026, "ours" for a download from one of our own servers (src/ours.js) — home and the demo server
 //   double1  1
 //
-// Nothing else: no address, no country, no server id, no user agent. The Worker keeps no logs (wrangler.jsonc), and
+// Nothing else: no address (ours.js compares it with our own and drops it), no country, no server id, no user agent. The Worker keeps no logs (wrangler.jsonc), and
 // Analytics Engine keeps a data point for three months.
+
+import { inAnyRange } from "./ours.js";
 
 const GITHUB = "https://github.com/darkejon/jellymold-companion/releases/download";
 
@@ -37,7 +40,7 @@ export function downloader(userAgent) {
  * What to do with a request: where it goes, and the data point it leaves, if any. Only a zip of ours is sent on, so
  * this can never send anybody anywhere else.
  */
-export function answer(request) {
+export function answer(request, ownerAddresses = "") {
   const url = new URL(request.url);
   const zip = ZIP.exec(url.pathname);
   if (!zip || zip[1] !== zip[3]) {
@@ -57,12 +60,13 @@ export function answer(request) {
   }
 
   const check = request.headers.get("X-JellyMold-Check") === "release";
+  const ours = inAnyRange(request.headers.get("CF-Connecting-IP") ?? "", ownerAddresses);
   return {
     status: 302,
     location,
     point: {
       indexes: [major === "10" ? "10.10" : "12"],
-      blobs: [release, downloader(request.headers.get("User-Agent")), check ? "check" : "server"],
+      blobs: [release, downloader(request.headers.get("User-Agent")), check ? "check" : ours ? "ours" : "server"],
       doubles: [1],
     },
   };
@@ -70,7 +74,7 @@ export function answer(request) {
 
 export default {
   fetch(request, env) {
-    const { status, location, point } = answer(request);
+    const { status, location, point } = answer(request, env.OWNER_ADDRESSES);
 
     if (point) {
       try {

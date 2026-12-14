@@ -51,6 +51,15 @@ test("a data point holds nothing about who downloaded it", async () => {
   assert.deepEqual(counted.points[0].blobs, ["0.9.0", "12.1.0", "server"]);
 });
 
+test("a download from one of our own servers is counted as ours", async () => {
+  const counted = { ...env(), OWNER_ADDRESSES: "203.0.113.7, 2001:db8:1:2::/64" };
+  await worker.fetch(get(ZIP_12, { "CF-Connecting-IP": "203.0.113.7" }), counted);
+  await worker.fetch(get(ZIP_12, { "CF-Connecting-IP": "2001:db8:1:2::99" }), counted);
+  await worker.fetch(get(ZIP_12, { "CF-Connecting-IP": "198.51.100.1" }), counted);
+
+  assert.deepEqual(counted.points.map((point) => point.blobs[2]), ["ours", "ours", "server"]);
+});
+
 test("our own check after publishing is counted apart", async () => {
   const counted = env();
   await worker.fetch(get(ZIP_12, { "User-Agent": "curl/8.7.1", "X-JellyMold-Check": "release" }), counted);

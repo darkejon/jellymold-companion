@@ -11,7 +11,8 @@ turns that off. So a release's count, a couple of weeks after it came out, is a 
 Rough: a reinstall or a download by hand counts too, and an install that is never updated, or removed, is not seen.
 
 GitHub's counts are kept for good but include our own check after publishing (one download of each zip). The Worker's
-leave that check out and say which Jellyfin version downloaded, but Analytics Engine keeps only 90 days. Neither holds
+leave that check out, and since 14 December 2026 our own servers' downloads too (home and the demo server, by address:
+services/downloads/src/ours.js), and say which Jellyfin version downloaded, but Analytics Engine keeps only 90 days. Neither holds
 anything about who downloaded: the Worker keeps a release, a build, a Jellyfin version and nothing else.
 
 The Worker's counts need CLOUDFLARE_ANALYTICS_TOKEN (a token allowed Account Analytics: Read) in the environment, from
@@ -115,7 +116,7 @@ def worker():
         return {(r["release"], r["build"], r["jellyfin"]): int(float(r["downloads"])) for r in rows}
 
     quarter, week = counts(90), counts(7)
-    print("\nThe downloads Worker, our own checks left out")
+    print("\nThe downloads Worker, our own checks and servers left out")
     if not quarter:
         print("Nothing in the last 90 days.")
         return

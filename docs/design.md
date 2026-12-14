@@ -981,8 +981,10 @@ side; each server installs the newest version its ABI allows. Intro Skipper's ma
 **Downloads are counted, and nothing more** (§19, 23). Each version's zip address in the manifest is a small
 Cloudflare Worker (`services/downloads`), which writes one data point to Workers Analytics Engine and sends the
 download on to the same zip on GitHub. A data point holds the release, the build, the Jellyfin version the server
-names in its request (`Jellyfin-Server/10.10.7`, else *browser* or *other*), and whether it was our own check after
-publishing. No address, country, server id or user agent. The Worker keeps no logs; Analytics Engine keeps a data point
+names in its request (`Jellyfin-Server/10.10.7`, else *browser* or *other*), and whether it was ours: our own check after
+publishing, or (since 14 December 2026) a download by one of our own servers, told by comparing the request's address
+with ours (`services/downloads/src/ours.js`), so the counts can leave them out. No address, country, server id or user
+agent: the address is compared and dropped. The Worker keeps no logs; Analytics Engine keeps a data point
 for three months, and GitHub's own counts, which go on rising, are kept for good. Nothing new leaves anyone's server:
 it is the download a server makes anyway, to install or update. A server reads the manifest again before each download,
 so the Worker's address can change from one release to the next. But while the manifest points at it, every install
