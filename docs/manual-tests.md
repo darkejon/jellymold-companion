@@ -71,6 +71,18 @@ On the local server. The plugin measures; the app reads what it measured once it
 
 Rows 3 to 5 need JRDisk's films, so they wait for your say-so.
 
+## Black bars by vote (method 2) — 2026-12-16
+
+On JRDisk, once 0.19.0 is installed. Every file is measured again, at night or when the task is run by hand. Released
+in 0.19.0; checked on the local server and against made-up files with known bars, never on JRDisk's own.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Dashboard → Scheduled Tasks → *JellyMold Companion* → **Measure black bars** → run, and let it finish | Jellyfin's log has a *measured …* line per file, each saying how it was decided (*7 of 8 points agree, after one round*) |
+| 2 | Play Yellowjackets S03E08 *A Normal, Boring Life* | No black band above and below the picture (it was 2.18:1 before; the episode is 2.4:1) |
+| 3 | Play *Companion (2025)* | Still cropped as before |
+| 4 | A film that opens out for IMAX scenes, if you have one | The IMAX scenes fill the screen; nothing is cut off |
+
 ## Stats on the web — 2026-11-14
 
 On the local server, in a browser. The checks have covered signing in and out, the picker, the menu link and

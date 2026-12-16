@@ -3,6 +3,16 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## 0.19.0 — 2026-12-16 (builds 10.0.19.0 and 12.0.19.0)
+
+https://github.com/darkejon/jellymold-companion/releases/tag/v0.19.0
+
+- **Black bars: one stray frame no longer sets them.** Each file is measured at 8 points; three quarters of them have to
+  agree, or 8 more points are taken and three quarters of all 16 have to. A taller picture than the majority's counts
+  only if it is still there 30 seconds either side, so an IMAX sequence keeps its picture and a title card is ignored. A
+  file whose shape keeps changing is not cropped. A dark frame whose bars are lopsided does not count, so dark
+  scenes no longer outvote the rest. Every file is measured again once, at night, after updating.
+
 ## 0.18.1 — 2026-12-12 (builds 10.0.18.1 and 12.0.18.1)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.18.1
