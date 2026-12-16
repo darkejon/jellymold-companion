@@ -265,31 +265,22 @@ public sealed class PictureCropMeasurer : IHostedService, IDisposable
     private async Task<PictureCrop> MeasureFile(CropTarget target, CancellationToken token)
     {
         var clock = Stopwatch.StartNew();
-        var points = new List<IReadOnlyList<Bars>>();
-        var unread = 0;
-        foreach (var at in CropRules.SamplePoints(target.Runtime))
+        var measured = await CropRules.Measure(target.Runtime, target.Width, target.Height, async at =>
         {
             var run = await Run(CropRules.FfmpegArguments(target.Path, at), token).ConfigureAwait(false);
-            if (run is not { Exit: 0 } ran)
-            {
-                unread++;
-                points.Add([]);
-                continue;
-            }
+            return run is { Exit: 0 } ran ? CropRules.Frames(ran.Errors, target.Width, target.Height) : null;
+        }).ConfigureAwait(false);
 
-            points.Add(CropRules.Frames(ran.Errors, target.Width, target.Height));
-        }
-
-        var (outcome, bars, samples) = CropRules.Combine(points, target.Width, target.Height);
-        if (outcome == CropOutcomes.Unmeasurable && unread > CropRules.Points / 2)
+        var (outcome, bars) = (measured.Outcome, measured.Bars);
+        if (outcome == CropOutcomes.Unmeasurable && measured.Unread > measured.Looked / 2)
         {
             outcome = CropOutcomes.Failed;
         }
 
         _logger.LogInformation(
-            "JellyMold Companion measured {Path}: {Outcome}, bars {Top}/{Bottom}/{Left}/{Right} of {Width}x{Height}, {Samples} of {Points} points, {Seconds:0.0} s",
-            target.Path, outcome, bars.Top, bars.Bottom, bars.Left, bars.Right, target.Width, target.Height, samples, points.Count,
-            clock.Elapsed.TotalSeconds);
+            "JellyMold Companion measured {Path}: {Outcome}, bars {Top}/{Bottom}/{Left}/{Right} of {Width}x{Height}, {Decision}; {Samples} of {Looked} points showed a picture, {Seconds:0.0} s",
+            target.Path, outcome, bars.Top, bars.Bottom, bars.Left, bars.Right, target.Width, target.Height, measured.Decision,
+            measured.Samples, measured.Looked, clock.Elapsed.TotalSeconds);
 
         return new PictureCrop
         {
@@ -301,7 +292,7 @@ public sealed class PictureCropMeasurer : IHostedService, IDisposable
             Height = target.Height,
             Bars = bars,
             File = target.File,
-            Samples = samples,
+            Samples = measured.Samples,
             MeasuredAt = DateTimeOffset.UtcNow,
         };
     }

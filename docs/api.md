@@ -500,9 +500,15 @@ it already cropped. Listed in `/Info`'s `Features` as `pictureCrop`.
 - **`Source`** is `server` when the plugin measured it, or `app` when it is an app's report the plugin has not yet
   replaced. The plugin's measurement always wins; two reports of a file keep the smaller bar on each side, so a second
   opinion only ever crops less.
-- **How it is measured:** one keyframe at each of 12 points from 5% to 90% of the running time; a black frame is left
-  out, and the smallest bars seen win, so a film that opens out for its IMAX scenes keeps the taller picture. Each file
-  is measured once, and again if it is replaced.
+- **How it is measured:** one keyframe at each of 8 points from 5% to 90% of the running time. If
+  three quarters of the points showing a picture agree on the bars, those bars are used. If not, 8 more points are
+  taken between the first ones, and three quarters of all 16 must agree. If they still do not, the shape changes
+  through the file on purpose, and it is given as all zeros: not cropped. A point showing a taller picture than the
+  majority is looked at again 30 seconds either side; if the taller picture is still there (an IMAX sequence) the
+  bars are its, so nothing in it is cut, and if not (a title card) it is ignored. A black frame is left out, and so
+  is a dark one whose bars are not the same at both ends (a deep-sea shot reads as 650 rows at the top and none at the
+  bottom): real bars are even. Each file
+  is measured once, and again if it is replaced; files measured by an earlier release are measured again.
 - **When:** a few minutes after a file is added, at once when an app asks for one not measured yet, and the rest of the
   library for up to two hours a night. Admins can switch it off on the settings page; reports are still kept and given.
 

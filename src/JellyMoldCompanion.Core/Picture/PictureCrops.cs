@@ -64,21 +64,51 @@ public sealed record PictureCrop
     public required DateTimeOffset MeasuredAt { get; init; }
 }
 
+/// <summary>The answer for one file, with how it was reached, for the log.</summary>
+public sealed record CropMeasurement(string Outcome, Bars Bars, int Samples, int Looked, int Unread, string Decision);
+
 /// <summary>
-/// How bars are measured, and which answer is given. The same rules as the app's own detection, so the two agree:
-/// sample across the running time rather than the start (openings, title cards and night scenes are black edge to
-/// edge), keep the smallest bars seen (a film that opens out for its IMAX scenes keeps the taller picture: a crop only
-/// ever loosens), and ignore bars under 2%.
+/// How bars are measured, and which answer is given (method 2, settled 2026-12-15).
+///
+/// One frame proves nothing: an opening, a title card, a logo or a credit can reach into the bars, and a night scene
+/// reads as more bar than there is. Method 1 kept the smallest bars any sample showed, so one stray frame among twelve
+/// set the crop for the whole file (Yellowjackets S03E08: 2.4:1 throughout, measured as 2.18:1 by one sample). So:
+///
+/// - **A vote.** Eight points evenly across the running time. If three quarters of those showing a picture agree, that is
+///   the shape. If not, eight more points in between, and three quarters of all of them must agree. If they still do
+///   not, the shape changes through the file on purpose and it is not cropped at all.
+/// - **A taller picture has to last.** A point outside the majority that shows <em>more</em> picture is looked at again
+///   30 seconds either side. A title card is gone by then; an IMAX sequence is still there. If it is still there, the
+///   change is deliberate and the crop keeps the taller picture, so nothing in it is cut. If not, it is a stray frame.
+/// - **Only a frame with even bars counts.** Bars put in by whoever made the file are the same top and bottom, and
+///   left and right. A dark scene reads as lopsided bars (a deep-sea shot of glowing animals: 650 rows at the top and
+///   none at the bottom), and counts no more than a black frame does. Without this, the dark half of Planet Earth's
+///   "Ocean Deep" outvoted the rest and the file went uncropped for no reason. A point showing more bar than the
+///   majority that is still even cannot cause cropping into the picture, and is simply outvoted.
+///
+/// Bars under 2% are ignored, and the app's own detection follows the same rule: a taller picture counts once it lasts.
 /// </summary>
 public static partial class CropRules
 {
     /// <summary>How the plugin measures. Raised when the way changes, so everything is measured again.</summary>
-    public const int Method = 1;
+    public const int Method = 2;
 
-    /// <summary>Points across the running time, from 5% to 90%.</summary>
-    public const int Points = 12;
+    /// <summary>Points in each round, and rounds before giving up.</summary>
+    public const int PointsPerRound = 8;
+    public const int Rounds = 2;
+
+    /// <summary>The span the points cover: past the opening, short of the end credits.</summary>
     public const double FirstPoint = 0.05;
     public const double LastPoint = 0.90;
+
+    /// <summary>The share of points showing a picture that have to agree.</summary>
+    public const double Majority = 0.75;
+
+    /// <summary>Two points agree when every bar is within this share of the frame: the same bars measure a line or two apart.</summary>
+    public const double Tolerance = 0.01;
+
+    /// <summary>How far either side a taller picture is looked at again.</summary>
+    public static readonly TimeSpan CheckAround = TimeSpan.FromSeconds(30);
 
     /// <summary>Bars thinner than this share of the frame are not bars: an encoder's ragged edge, a dark border in the film itself.</summary>
     public const double ThinnestBar = 0.02;
@@ -92,12 +122,23 @@ public static partial class CropRules
     /// <summary>A failed measurement is tried again after this long: the disk may have been asleep, the file half copied.</summary>
     public static readonly TimeSpan RetryFailedAfter = TimeSpan.FromDays(7);
 
-    public static IReadOnlyList<TimeSpan> SamplePoints(TimeSpan runtime) =>
-        runtime <= TimeSpan.Zero
-            ? []
-            : Enumerable.Range(0, Points)
-                .Select(i => TimeSpan.FromTicks((long)(runtime.Ticks * (FirstPoint + (LastPoint - FirstPoint) * i / (Points - 1)))))
-                .ToList();
+    /// <summary>
+    /// One round's points. Both rounds together are sixteen evenly spaced points from 5% to 90%; the first round takes
+    /// every other one, and the second the ones in between.
+    /// </summary>
+    public static IReadOnlyList<TimeSpan> SamplePoints(TimeSpan runtime, int round)
+    {
+        if (runtime <= TimeSpan.Zero)
+        {
+            return [];
+        }
+
+        var all = PointsPerRound * Rounds;
+        return Enumerable.Range(0, PointsPerRound)
+            .Select(i => round + i * Rounds)
+            .Select(k => TimeSpan.FromTicks((long)(runtime.Ticks * (FirstPoint + (LastPoint - FirstPoint) * k / (all - 1)))))
+            .ToList();
+    }
 
     /// <summary>
     /// One sample: ffmpeg seeks to the keyframe at or before the point and looks at it alone. Only keyframes are
@@ -146,21 +187,109 @@ public static partial class CropRules
         return frames;
     }
 
-    /// <summary>A file's bars from its samples: the smallest seen on each side, with thin ones ignored.</summary>
-    public static (string Outcome, Bars Bars, int Samples) Combine(IReadOnlyList<IReadOnlyList<Bars>> points, int width, int height)
+    /// <summary>
+    /// Measures a file by the rule above. <paramref name="look"/> reads the frame at a moment: its bars, an empty list for
+    /// a black frame, or null when it could not be read.
+    /// </summary>
+    public static async Task<CropMeasurement> Measure(TimeSpan runtime, int width, int height,
+        Func<TimeSpan, Task<IReadOnlyList<Bars>?>> look)
     {
-        var seen = points.Where(p => p.Count > 0).ToList();
-        if (seen.Count < FewestPoints)
+        var seen = new List<(TimeSpan At, Bars Bars)>();
+        int looked = 0, unread = 0;
+
+        async Task<Bars?> Look(TimeSpan at)
         {
-            return (CropOutcomes.Unmeasurable, Bars.None, seen.Count);
+            looked++;
+            var frames = await look(at).ConfigureAwait(false);
+            if (frames is null)
+            {
+                unread++;
+                return null;
+            }
+
+            // A black frame, or a dark one whose bars are lopsided, says nothing about where the picture ends.
+            return frames.Count == 0 || frames.Aggregate(Smaller) is not { } bars || !Even(bars, width, height) ? null : bars;
         }
 
-        var frames = seen.SelectMany(p => p).ToList();
-        var smallest = new Bars(frames.Min(f => f.Top), frames.Min(f => f.Bottom), frames.Min(f => f.Left), frames.Min(f => f.Right));
-        var bars = Tidy(smallest, width, height);
-        return Plausible(bars, width, height)
-            ? (CropOutcomes.Measured, bars, seen.Count)
-            : (CropOutcomes.Unmeasurable, Bars.None, seen.Count);
+        for (var round = 0; round < Rounds; round++)
+        {
+            foreach (var at in SamplePoints(runtime, round))
+            {
+                if (await Look(at).ConfigureAwait(false) is { } bars)
+                {
+                    seen.Add((at, bars));
+                }
+            }
+
+            if (seen.Count < FewestPoints || Agreed(seen.Select(p => p.Bars).ToList(), width, height) is not { } agreed)
+            {
+                continue;
+            }
+
+            // The shape most points agree on, at the smallest bars any of them showed.
+            var majority = agreed.Aggregate(Smaller);
+            var crop = majority;
+            var kept = new List<string>();
+            foreach (var (at, bars) in seen)
+            {
+                if (!ShowsMore(bars, majority, width, height))
+                {
+                    continue;
+                }
+
+                // A taller picture than the majority's: kept only if it is still there 30 seconds either side.
+                var before = await Look(at - CheckAround < TimeSpan.Zero ? TimeSpan.Zero : at - CheckAround).ConfigureAwait(false);
+                var after = await Look(at + CheckAround > runtime ? runtime : at + CheckAround).ConfigureAwait(false);
+                if (before is { } b && ShowsMore(b, majority, width, height) || after is { } a && ShowsMore(a, majority, width, height))
+                {
+                    crop = Smaller(crop, bars);
+                    kept.Add(at.ToString(@"h\:mm\:ss", CultureInfo.InvariantCulture));
+                }
+            }
+
+            var tidy = Tidy(crop, width, height);
+            var decision = $"{agreed.Count} of {seen.Count} points agree, after {(round == 0 ? "one round" : "two rounds")}" +
+                           (kept.Count > 0 ? $"; a taller picture lasts at {string.Join(", ", kept)}, so it is kept" : "");
+            return Plausible(tidy, width, height)
+                ? new CropMeasurement(CropOutcomes.Measured, tidy, seen.Count, looked, unread, decision)
+                : new CropMeasurement(CropOutcomes.Unmeasurable, Bars.None, seen.Count, looked, unread, decision + "; bars implausible");
+        }
+
+        return seen.Count < FewestPoints
+            ? new CropMeasurement(CropOutcomes.Unmeasurable, Bars.None, seen.Count, looked, unread, "too few points show a picture")
+            // The shape changes through the file, on purpose: not cropped.
+            : new CropMeasurement(CropOutcomes.Measured, Bars.None, seen.Count, looked, unread,
+                "no three-quarter majority after two rounds: the shape changes, so it is not cropped");
+    }
+
+    /// <summary>The largest group of points that agree, if it is three quarters of them or more.</summary>
+    public static IReadOnlyList<Bars>? Agreed(IReadOnlyList<Bars> points, int width, int height)
+    {
+        var needed = (int)Math.Ceiling(Majority * points.Count);
+        var best = points
+            .Select(p => points.Where(q => Agree(p, q, width, height)).ToList())
+            .OrderByDescending(group => group.Count)
+            .FirstOrDefault();
+        return best is not null && best.Count >= needed ? best : null;
+    }
+
+    /// <summary>Whether two points show the same shape: every bar within 1% of the frame.</summary>
+    public static bool Agree(Bars a, Bars b, int width, int height)
+    {
+        double y = height * Tolerance, x = width * Tolerance;
+        return Math.Abs(a.Top - b.Top) <= y && Math.Abs(a.Bottom - b.Bottom) <= y &&
+               Math.Abs(a.Left - b.Left) <= x && Math.Abs(a.Right - b.Right) <= x;
+    }
+
+    /// <summary>Whether a frame's bars are the same at both ends, within 1% of the frame: bars, rather than a dark picture.</summary>
+    public static bool Even(Bars bars, int width, int height) =>
+        Math.Abs(bars.Top - bars.Bottom) <= height * Tolerance && Math.Abs(bars.Left - bars.Right) <= width * Tolerance;
+
+    /// <summary>Whether a point shows more picture than a shape on any side, by more than 1% of the frame.</summary>
+    public static bool ShowsMore(Bars point, Bars than, int width, int height)
+    {
+        double y = height * Tolerance, x = width * Tolerance;
+        return point.Top < than.Top - y || point.Bottom < than.Bottom - y || point.Left < than.Left - x || point.Right < than.Right - x;
     }
 
     /// <summary>Bars under 2% of the frame become 0.</summary>
