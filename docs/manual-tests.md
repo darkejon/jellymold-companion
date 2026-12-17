@@ -502,7 +502,12 @@ nothing in the database named the account a moment after Jellyfin deleted it, a 
 left, and Jellyfin's log said so; with it off, the history stayed, marked deleted; turning it on cleared it. The nightly
 task, with a person written into the history whom Jellyfin never had: kept with the setting off, kept when the setting was
 only saved, removed when the task ran with it on. The `admin` and `viewer` accounts' history was the same before and
-after each run. Not checked: the settings page itself in a signed-in dashboard (its script parses), and Jellyfin 12.
+after each run.
+
+On the local Jellyfin 12.1 server, 2026-12-17, the same way: rows 2 to 4 passed, Jellyfin's log said so, and the three
+existing accounts' history was the same before and after. The nightly task's check for missed deletions was tried on
+10.10 only; the account list it reads is the one imports already use on 12. Not checked: the settings page itself in a
+signed-in dashboard (its script parses).
 
 | # | Do this | Expect |
 |---|---|---|
