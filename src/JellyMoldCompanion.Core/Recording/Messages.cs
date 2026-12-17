@@ -83,7 +83,17 @@ public sealed record UserDataSaved(DateTimeOffset At) : RecorderMessage(At)
 /// </summary>
 public sealed record LibraryItemRemoved(DateTimeOffset At, Guid ItemId) : RecorderMessage(At);
 
+/// <summary>
+/// Jellyfin deleted an account. The person is marked deleted; when the server's admin has chosen it, what is kept for
+/// them is removed too (<see cref="RecordingScope.RemovesDeletedAccounts"/>).
+/// </summary>
 public sealed record JellyfinUserDeleted(DateTimeOffset At, Guid UserId) : RecorderMessage(At);
+
+/// <summary>
+/// Remove what is kept for every account already marked deleted, when the server's admin has chosen that: sent at
+/// startup, when the settings are saved, and nightly. Does nothing when they have not.
+/// </summary>
+public sealed record RemoveDeletedAccounts(DateTimeOffset At) : RecorderMessage(At);
 
 /// <summary>
 /// Told when Jellyfin's idle timer has stopped a play the client abandoned (§6.1): where the viewer really was, so the

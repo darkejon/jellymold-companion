@@ -33,7 +33,8 @@ logical step; commit only when asked.
    `meta.json`, nothing else. A second copy of a Jellyfin or SQLite library in the plugin folder is a known way
    to break a server.
 6. **History is never deleted by the plugin.** Migrations only add (design §10.2); a test fails the build on
-   anything destructive. Add a migration as `Storage/Migrations/000N_name.sql` and bump `SchemaVersion`.
+   anything destructive. Add a migration as `Storage/Migrations/000N_name.sql` and bump `SchemaVersion`. The one
+   exception: a deleted account's history, when the server's admin has turned on its removal (design decision 35).
 7. **No Jellyfin types outside `src/Jellyfin.Plugin.JellyMoldCompanion/Jellyfin/`.** The core library is shared by
    both builds and tested without a server.
 

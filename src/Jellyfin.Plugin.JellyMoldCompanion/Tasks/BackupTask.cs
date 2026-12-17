@@ -6,7 +6,8 @@ namespace Jellyfin.Plugin.JellyMoldCompanion.Tasks;
 
 /// <summary>
 /// Nightly, under Dashboard → Scheduled Tasks (design §10.3): a consistent copy of the history, the old copies
-/// pruned to seven daily and four weekly, and progress samples past their retention dropped.
+/// pruned to seven daily and four weekly, and progress samples past their retention dropped. When the admin has chosen
+/// it, deleted accounts' history is removed too (design §19, decision 5).
 /// </summary>
 public sealed class BackupTask : IScheduledTask
 {
@@ -23,7 +24,7 @@ public sealed class BackupTask : IScheduledTask
 
     public string Key => "JellyMoldCompanionBackup";
 
-    public string Description => "Copies JellyMold Companion's history database, keeps a week of daily copies and a month of weekly ones, drops progress samples past their retention, and clears previews of imports nobody went ahead with.";
+    public string Description => "Copies JellyMold Companion's history database, keeps a week of daily copies and a month of weekly ones, drops progress samples past their retention, and clears previews of imports nobody went ahead with. When chosen in the settings, it also removes what is kept for deleted accounts.";
 
     public string Category => "JellyMold Companion";
 
@@ -51,8 +52,34 @@ public sealed class BackupTask : IScheduledTask
         // A preview nobody imported within a day is not kept: it is a note of what an import would add, not history.
         _companion.Enqueue(new ClearPreviews(now, now.AddDays(-1)));
 
+        if (settings.RemoveDeletedAccounts)
+        {
+            NoteAccountsJellyfinNoLongerHas(now);
+            _companion.Enqueue(new RemoveDeletedAccounts(now));
+        }
+
         progress.Report(100);
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// An account deleted while the plugin was not listening (Jellyfin restarting, the plugin updating) is found here:
+    /// anyone recorded whom Jellyfin no longer has is treated as deleted, as the event would have been. Never when
+    /// Jellyfin lists nobody, which would mean its list could not be read, not that everyone has gone.
+    /// </summary>
+    private void NoteAccountsJellyfinNoLongerHas(DateTimeOffset now)
+    {
+        var current = _companion.Host.Everyone().Select(person => person.Id).ToHashSet();
+        if (current.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var person in _companion.Queries.Users().Where(p => p.DeletedAt is null && !current.Contains(p.UserId)))
+        {
+            _logger.LogInformation("JellyMold Companion has history for {UserId}, which Jellyfin no longer has; treating the account as deleted", person.UserId);
+            _companion.Enqueue(new JellyfinUserDeleted(now, person.UserId));
+        }
     }
 
     public IEnumerable<TaskTriggerInfo> GetDefaultTriggers() =>

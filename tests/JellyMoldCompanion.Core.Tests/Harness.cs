@@ -25,10 +25,14 @@ public sealed class Harness : IDisposable
         Database = new HistoryDatabase(_directory, NullLogger.Instance);
         Database.Initialise();
         Store = new HistoryStore(Database);
-        Recorder = new Recorder(Store, () => Rules, () => scope ?? RecordingScope.Everything, NullLogger.Instance);
+        Scope = scope ?? RecordingScope.Everything;
+        Recorder = new Recorder(Store, () => Rules, () => Scope, NullLogger.Instance);
     }
 
     public CountingRules Rules { get; set; }
+
+    /// <summary>The settings page's choices, read by the recorder as each message arrives: a test may change them.</summary>
+    public RecordingScope Scope { get; set; }
     public HistoryDatabase Database { get; }
     public HistoryStore Store { get; }
     public Recorder Recorder { get; }

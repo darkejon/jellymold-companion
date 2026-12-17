@@ -611,6 +611,7 @@ public sealed class JellyfinHost : ILibraryFacts
                 .Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty)
                 .Where(id => id != Guid.Empty)
                 .ToHashSet(),
+            RemovesDeletedAccounts = settings.RemoveDeletedAccounts,
         };
     }
 }

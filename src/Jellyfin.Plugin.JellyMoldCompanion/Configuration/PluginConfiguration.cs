@@ -108,4 +108,11 @@ public sealed class PluginConfiguration : BasePluginConfiguration
 
     public int DailyBackupsToKeep { get; set; } = 7;
     public int WeeklyBackupsToKeep { get; set; } = 4;
+
+    /// <summary>
+    /// When Jellyfin deletes an account, remove what is kept for that person (design §19, decision 5). Off by default:
+    /// a deleted account's history is kept, marked deleted. Turning it on also removes what is kept for accounts
+    /// already deleted.
+    /// </summary>
+    public bool RemoveDeletedAccounts { get; set; }
 }

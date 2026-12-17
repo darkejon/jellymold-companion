@@ -188,7 +188,7 @@ table keeps one name because the rules are the same.
 
 Kinds: `start`, `pause`, `resume`, `seek`, `stop`, `idle-stop`, `reopened`, `session-ended`, `replaced`, `orphan-stop` (a stop with no
 play before it), `played-flag-on`, `played-flag-off`, `resumable-on`, `resumable-off`, `item-removed`,
-`user-deleted`, `import-committed`, `import-undone`, `plugin-started`. **Kept for good**: about eight per
+`user-deleted`, `user-removed` (what went, not whose: decision 35), `import-committed`, `import-undone`, `plugin-started`. **Kept for good**: about eight per
 session, small.
 
 ### `progress_samples` — kept 30 days
@@ -234,7 +234,7 @@ cleared (§19, 24).
 | Session ended | Close anything still open on it at its last real report (`session-ended`). Jellyfin removes a session — the app's connection closing, a sign-out, a shutdown — **without** a stop for what it was playing. |
 | User data saved | Log played-flag and resumable changes as events (§6.1 says why). A *mark played / unplayed* goes to §6.4. |
 | Item removed from library | Set `media.removed_at`. For a series, season or album, everything in it too: Jellyfin removes the children with **one** event for the parent. Log it. Remove nothing. |
-| User deleted | Set `users.deleted_at`. Log it. History is kept; an admin can remove it from the settings page. |
+| User deleted | Set `users.deleted_at`. Log it. History is kept, unless the admin has turned on *Remove a person's history when their account is deleted*: then everything kept for the person goes (decision 35). |
 
 ### Jellyfin invents progress, and the plugin must not believe it
 
@@ -889,7 +889,8 @@ The settings page is in that menu too, as **JellyMold Companion** (`settings` ic
 - **Export** — one person or everyone, JSON or CSV.
 - **Backups** — the list, back up now, restore, keep how many.
 - **Diagnostics** — database health, size, schema version, the last few errors, progress-sample retention.
-- **Deleted users** — their history, kept, with a button to remove it.
+- **Deleted accounts** — their history is kept, unless *Remove a person's history when their account is deleted* is on
+  (under Keeping, off by default; decision 35).
 
 ---
 
@@ -1164,7 +1165,8 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
 3. **Completion follows the server's resume settings** (§5.2), so the stats agree with Jellyfin's tick.
 4. **A tick without playing counts as watched and credits no time.** Time comes from actual watching — with one
    exception: the install-time import of everything already watched sets the baseline at running time (§5.3).
-5. **A deleted Jellyfin user's history is kept**, marked deleted, with an admin button to remove it.
+5. **A deleted Jellyfin user's history is kept**, marked deleted, with an admin button to remove it. *(The button was
+   never built. Since 2026-12-16 a setting removes it instead, off by default: decision 35.)*
 6. **Imports in v1:** Jellyfin's watch state, Playback Reporting and files. Trakt and Simkl after an email to
    each about their terms for a paid app.
 7. **Music and audiobooks are recorded from v1**, in the same way as video (§6.6), for a possible JellyMold
@@ -1329,6 +1331,33 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     quiz leaderboard (§16 idea 2), an opt-in per person, off until they say so, in a table of its own, and a read of
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
+
+### Decided 2026-12-16
+
+35. **A deleted account's history can be removed, when the admin chooses it** (the maintainer's call: *"A setting, off by
+    default"*). Asked for for the VirtueApps test server, where accounts are made and deleted often, so that the history
+    of people who have gone does not pile up there. Decision 5 still holds by default: a deleted account's history is
+    kept, marked deleted. The setting takes the place of the button decision 5 planned, which was never built.
+    - **The setting**: *Remove a person's history when their account is deleted*, under Keeping, off. When it is on,
+      Jellyfin's user-deleted event removes everything kept for the person at once. Starting the server, saving the
+      settings and the nightly backup task remove it for accounts already marked deleted, so turning it on clears those.
+    - **What goes**: viewings, plays and their progress samples, events, Jellyfin's watched state as last seen, the
+      person's imports, ratings and reviews, quiz scores and sharing, the app's documents, and the `users` row. Titles
+      only their history named (an import's or another server's: `media.origin` set) go, with their keys and fetched
+      ratings; library titles stay. Another server's name goes once no viewing names it. Their rows are taken out of
+      imports made for everyone (Playback Reporting, Jellyfin's watched state), previews and committed ones alike, so
+      committing one later cannot bring them back. `DeletedAccounts.Remove`, in Core; a test searches every table for
+      the person's id afterwards.
+    - **What stays**: skip segments, black-bar reports and household documents the person sent, with their id cleared
+      (`updated_by`, `reported_by`). The event `user-removed` says how much went, not whose it was.
+    - **Deletions the event missed**: the nightly task treats anyone recorded whom Jellyfin no longer has as deleted, so
+      an account deleted while Jellyfin was restarting is caught, and so is history an import brought in for an account
+      Jellyfin no longer has. Never when Jellyfin lists nobody, which would mean its list could not be read.
+    - **Backups** keep a copy until they are pruned: up to five weeks at the default seven daily and four weekly. The
+      copies made before a migration are kept for good (§10.2), as before. Restoring a backup brings the history back
+      until the nightly task, a restart or a save of the settings removes it again.
+    - **Hard rule 6 in `CLAUDE.md`** (history is never deleted by the plugin) names this as its one exception: the
+      admin chooses it, and the plugin carries it out.
 
 ### Decided 2026-12-11
 

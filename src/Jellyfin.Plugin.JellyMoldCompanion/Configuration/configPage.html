@@ -146,13 +146,21 @@
                     <h3 class="sectionTitle">Keeping</h3>
                     <div class="inputContainer">
                         <input is="emby-input" type="number" id="SampleRetentionDays" min="0" max="3650" label="Days to keep progress samples (0 keeps them for good)">
-                        <div class="fieldDescription">Samples are the raw position reports, kept for diagnosing problems. The history itself is always kept.</div>
+                        <div class="fieldDescription">Samples are the raw position reports, kept for diagnosing problems. The history itself is not trimmed.</div>
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="number" id="DailyBackupsToKeep" min="1" max="60" label="Nightly backups to keep">
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="number" id="WeeklyBackupsToKeep" min="0" max="52" label="Weekly backups to keep beyond those">
+                    </div>
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label><input is="emby-checkbox" type="checkbox" id="RemoveDeletedAccounts"><span>Remove a person's history when their account is deleted</span></label>
+                        <div class="fieldDescription checkboxFieldDescription">Removes everything kept for them: their watch history, imports, ratings
+                            and reviews, quiz scores and the app's data. Skip segments and black-bar measurements they sent stay, for everyone.
+                            Turning this on also removes the history of accounts already deleted. Backups keep a copy until they are replaced,
+                            apart from the ones made before an upgrade, which are kept for good. When this is off, a deleted account's history
+                            is kept.</div>
                     </div>
                     <div>
                         <button is="emby-button" type="button" id="jmcBackUpNow" class="raised emby-button"><span>Back up now</span></button>
@@ -209,7 +217,7 @@
             const numbers = ['MinimumVideoSeconds', 'AbandonAfterDays',
                 'SampleRetentionDays', 'DailyBackupsToKeep', 'WeeklyBackupsToKeep'];
             const switches = ['RecordMovies', 'RecordEpisodes', 'RecordVideos', 'FixIdleStopGuess', 'PrepareSubtitles', 'MeasurePictureCrop', 'FetchRatings',
-                'RestartForUpdates', 'NotifyNewEpisodes'];
+                'RestartForUpdates', 'NotifyNewEpisodes', 'RemoveDeletedAccounts'];
             let people = [];
 
             function api(path) {

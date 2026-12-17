@@ -3,6 +3,15 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **Deleted accounts: their history can be removed.** A new setting under Keeping, *Remove a person's history when their
+  account is deleted*, off by default. When it is on, deleting an account in Jellyfin removes everything Companion keeps
+  for that person: watch history, imports, ratings and reviews, quiz scores and the app's data. Skip segments and
+  black-bar measurements they sent stay, for everyone. Turning it on also removes the history of accounts already
+  deleted, and each night it catches any account deleted while Jellyfin was restarting. When it is off, nothing changes:
+  a deleted account's history is kept.
+
 ## 0.19.0 — 2026-12-16 (builds 10.0.19.0 and 12.0.19.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.19.0

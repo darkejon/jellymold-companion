@@ -486,3 +486,27 @@ compared with the admin console. `LocalNetworks` was unchanged: `eth1` and `tun0
 | 1 | Once a build with this is on JRDisk, run the read-only check against it as an admin (`tools/remote-access-check.py --server http://192.168.4.126:8096`) | `Tailscale.Address` is JRDisk's address in the Tailscale admin console, `HostName` its MagicDNS name, `Userspace` true. If there is no `Tailscale`, Jellyfin's log has a line *Tailscale's status could not be read at …* saying why |
 | 2 | With JellyMold on a phone off Wi-Fi, reach JRDisk over Tailscale, and look at the address Jellyfin records for that phone's session | If it is `127.0.0.1`, Jellyfin sees visitors over Tailscale as coming from the server itself, and remote connections off does not stop them; tell the app's session either way |
 
+## Deleted accounts — 2026-12-16
+
+*Remove a person's history when their account is deleted*, under Keeping, off by default (design §19, decision 35).
+
+Checked: unit tests for removing a person (nothing in any table names them afterwards; everyone else's history, plays,
+samples, ratings, quiz scores and documents untouched; skip segments, black-bar reports and household documents kept
+without their id; titles only their imports or another server named removed, library titles kept; an import for everyone
+committed afterwards cannot bring them back; turning the setting on clears accounts already deleted; a play open when the
+account goes is dropped), each made to fail by breaking the part it covers.
+
+On the Docker 10.10.7 server, 2026-12-16, through the API (`/Plugins/…/Configuration`), not the settings page: rows 2 to
+4 passed with throwaway accounts that played a film, ticked another, rated one and stored an app document. With it on,
+nothing in the database named the account a moment after Jellyfin deleted it, a `user-removed` event without the id was
+left, and Jellyfin's log said so; with it off, the history stayed, marked deleted; turning it on cleared it. The nightly
+task, with a person written into the history whom Jellyfin never had: kept with the setting off, kept when the setting was
+only saved, removed when the task ran with it on. The `admin` and `viewer` accounts' history was the same before and
+after each run. Not checked: the settings page itself in a signed-in dashboard (its script parses), and Jellyfin 12.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | On the settings page, tick *Remove a person's history when their account is deleted*, save, and reload the page | Still ticked |
+| 2 | On a test server, with it on: make an account, play something as it, rate something, then delete the account in Jellyfin | Jellyfin's log has *Removed what was kept for the deleted account …*; the person is gone from the plugin's history and exports |
+| 3 | With it off: delete an account that has played something | Its history stays, marked deleted |
+| 4 | Then tick it and save | That account's history goes within a few seconds |

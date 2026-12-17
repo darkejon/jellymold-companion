@@ -48,6 +48,14 @@ public sealed class CompanionService : IHostedService
         {
             Recording.Start();
             _logger.LogInformation("JellyMold Companion is recording to {Path}", Database.FilePath);
+
+            // Accounts deleted while the setting was on and a backup was restored, or marked deleted before it was
+            // turned on: their history goes now, and again whenever the settings are saved (design §19, decision 5).
+            Recording.Enqueue(new RemoveDeletedAccounts(DateTimeOffset.UtcNow));
+            if (Plugin.Instance is { } plugin)
+            {
+                plugin.ConfigurationChanged += OnSettingsSaved;
+            }
         }
         catch (Exception e)
         {
@@ -59,8 +67,19 @@ public sealed class CompanionService : IHostedService
         return Task.CompletedTask;
     }
 
-    public async Task StopAsync(CancellationToken cancellationToken) =>
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        if (Plugin.Instance is { } plugin)
+        {
+            plugin.ConfigurationChanged -= OnSettingsSaved;
+        }
+
         await Recording.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Turning on the removal of deleted accounts' history removes what is kept for those already deleted.</summary>
+    private void OnSettingsSaved(object? sender, MediaBrowser.Model.Plugins.BasePluginConfiguration settings) =>
+        Recording.Enqueue(new RemoveDeletedAccounts(DateTimeOffset.UtcNow));
 
     public bool Enqueue(RecorderMessage message) => Recording.Enqueue(message);
 }

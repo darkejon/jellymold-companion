@@ -115,6 +115,22 @@ public sealed class Recorder
                     _store.MarkUserDeleted(deleted.UserId, deleted.At);
                     _store.InsertEvent(deleted.At, "user-deleted", deleted.UserId);
                 });
+                if (_scope().RemovesDeletedAccounts)
+                {
+                    RemoveDeletedAccount(deleted.UserId, deleted.At);
+                }
+
+                return;
+
+            case RemoveDeletedAccounts sweep:
+                if (_scope().RemovesDeletedAccounts)
+                {
+                    foreach (var userId in DeletedAccounts.Kept(_store))
+                    {
+                        RemoveDeletedAccount(userId, sweep.At);
+                    }
+                }
+
                 return;
 
             case SweepTick tick:
@@ -556,6 +572,34 @@ public sealed class Recorder
         }
     }
 
+    /// <summary>
+    /// Removes what is kept for a person Jellyfin deleted (design §19, decision 5, when the admin has chosen it). Plays
+    /// still open for them are dropped first, so nothing writes to them afterwards. The event left behind says what
+    /// went, not whose it was.
+    /// </summary>
+    private void RemoveDeletedAccount(Guid userId, DateTimeOffset at)
+    {
+        foreach (var key in _open.Keys.Where(k => k.User == userId).ToList())
+        {
+            _open.Remove(key);
+        }
+
+        foreach (var key in _idleClosed.Keys.Where(k => k.User == userId).ToList())
+        {
+            _idleClosed.Remove(key);
+        }
+
+        PersonRemoved removed = null!;
+        _store.InTransaction(() =>
+        {
+            removed = DeletedAccounts.Remove(_store, userId);
+            _store.InsertEvent(at, "user-removed", detail: removed);
+        });
+        _logger.LogInformation(
+            "Removed what was kept for the deleted account {UserId}: {Viewings} viewings, {Reviews} ratings and reviews, {Imports} imports, {Documents} app documents, {QuizScores} quiz scores",
+            userId, removed.Viewings, removed.Reviews, removed.Imports, removed.Documents, removed.QuizScores);
+    }
+
     private void Sweep(DateTimeOffset now)
     {
         var stale = _open.Values.Where(s => now - s.Record.LastSeenAt > Rules.SweepAfter).Distinct().ToList();
@@ -945,6 +989,12 @@ public sealed record RecordingScope
     public IReadOnlySet<MediaKind> Kinds { get; init; } = Enum.GetValues<MediaKind>().ToHashSet();
 
     public IReadOnlySet<Guid> ExcludedUsers { get; init; } = new HashSet<Guid>();
+
+    /// <summary>
+    /// When Jellyfin deletes an account, remove what is kept for that person rather than keep it marked deleted. Off
+    /// unless the server's admin turns it on (design §19, decision 5).
+    /// </summary>
+    public bool RemovesDeletedAccounts { get; init; }
 
     public bool Records(MediaKind kind) => Kinds.Contains(kind);
 
