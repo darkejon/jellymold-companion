@@ -3,7 +3,9 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
-## Unreleased
+## 0.21.0 — 2026-12-19 (builds 10.0.21.0 and 12.0.21.0)
+
+https://github.com/darkejon/jellymold-companion/releases/tag/v0.21.0
 
 - **Moving over from Plex.** An admin can bring in everyone's watch history from a Plex server they own, under Past
   history on the settings page: sign in with Plex, match each Plex account to a person here, look over what it would
