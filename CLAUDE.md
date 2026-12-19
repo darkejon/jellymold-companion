@@ -67,6 +67,7 @@ dotnet test tests/JellyMoldCompanion.Core.Tests        # the rules, ~1 s
 dotnet build -c Release                                # both builds
 tools/load-local.sh                                    # install the 12 build into the local server
 tools/docker-10.10.sh load                             # install the 10.10 build into the Docker server
+tools/docker-plex.sh up                                # a Plex Media Server for the Plex import (§8.7), 127.0.0.1:32400
 JELLYFIN_TOKEN=… tools/live-check.py                   # play a film and an episode, check what was recorded (~2 min)
 JELLYFIN_TOKEN=… [JELLYFIN_VIEWER_TOKEN=…] tools/review-check.py --server …   # rate, re-rate, delete, export (reviews)
 JELLYFIN_TOKEN=… [JELLYFIN_VIEWER_TOKEN=…] tools/elsewhere-check.py --server …   # ratings and history from other servers (§7a)
@@ -119,3 +120,12 @@ it: design §13a.)
   `docker restart jmc-jellyfin-10.10`, or `docker start` it if it has stopped. Two of its rows were dated back to September by hand
   (`sqlite3`), so an import has something from before the cutover; one is a deleted episode that never existed.
 - OrbStack runs Docker here: `open -a OrbStack` if `docker` cannot connect.
+
+### The Docker Plex server (for the Plex import)
+
+- `tools/docker-plex.sh up`: `http://localhost:32400`, config in `.docker/plex/` (gitignored), `test-media/` read-only.
+  Linked to a free Plex account the maintainer made for testing (2026-12-19); signing in on Plex's page is theirs to do.
+- Requests from this Mac and from other containers need no Plex token (`ALLOWED_NETWORKS`), so scripts can set it up.
+- **A play needs Plex's playback reports** (`/:/timeline`, playing then stopped at the end): marking a title watched
+  (`/:/scrobble`) does not put it in Plex's history. Other accounts and older plays were written into its database with
+  `Plex SQLite`, with the server stopped.
