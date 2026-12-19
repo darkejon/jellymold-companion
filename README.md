@@ -7,7 +7,9 @@ server — whichever app they use — and lets each person read their own histor
 - **Actual time, not clock time.** Pauses, seeks, buffering and an app that vanished mid-episode add nothing.
 - **Watched at 90%** (your server's own resume setting), and watching again counts again.
 - **Kept for good.** History survives the media being deleted from your library, plugin updates (the database is
-  only ever added to), and a damaged disk (nightly backups). The plugin never deletes history; you can export it.
+  only ever added to), and a damaged disk (nightly backups). The plugin never deletes history, unless you turn on
+  removing a deleted account's (a setting under Keeping, off by default, for servers where accounts come and go). You
+  can export it.
 - **Private by default.** Each person sees only their own history; admins can see everyone's. The one thing sent off
   the server unasked is for JellyMold's notifications: when an episode arrives of a show somebody requested through
   Seerr and asked JellyMold to tell them about, the show's name and ids, the episode's season, number, title and id, and
