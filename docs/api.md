@@ -344,6 +344,7 @@ each person automatically, once, as their baseline. The rest are run by hand:
 | `trakt-export` | Anyone, for themselves | Trakt's history JSON, or its watched-movies / watched-shows JSON |
 | `letterboxd` | Anyone, for themselves | Letterboxd's export zip, or one of its `diary.csv`, `watched.csv`, `ratings.csv`, `reviews.csv` |
 | `csv` | Anyone, for themselves | The CSV below |
+| `plex` | Admin only — everyone's plays on a Plex server they own (from release 0.21.0) | no: the body says which server, and whose account is whose |
 
 Admins may pass `UserId` to import for someone else. **The file is the request body** (`Content-Type: text/csv`,
 `application/json` or `application/zip`), or a file in a multipart form; at most 20 MB.
@@ -377,10 +378,11 @@ The preview and the commit answer with a report:
 ```
 
 - **`AlreadyImported`** — importing twice adds nothing.
-- **`AfterCutover`** — dated after recording began for that person; live recording has it.
+- **`AfterCutover`** — dated after recording began for that person; live recording has it. Never for Plex, whose plays
+  are another server's: they are kept whenever they were.
 - **`Duplicates`** — the same viewing (within 12 hours; 24 against Jellyfin's estimated dates) is already recorded from
   a better source, and this one is kept but not counted. **`Replaces`** — this import is the better source. The order
-  is live › offline sessions › Playback Reporting › Trakt › files › Jellyfin's watch state.
+  is live › offline sessions › Playback Reporting › Trakt, Plex › files › Jellyfin's watch state.
 - **`Unmatched`** — not in this library; kept with the title and ids the source gave (`Origin: "Import"`).
 - **`Review…`** (Letterboxd, from release 0.15.0): **`ReviewRows`** films with a rating or review in the file;
   **`Reviews`** written (a preview's to write); **`ReviewsAlreadyHere`** just as the file has them;
@@ -391,6 +393,31 @@ The preview and the commit answer with a report:
 Imported entries are `Kind: "Imported"`. Those from sources without durations (Jellyfin's watch state, Trakt, files)
 are `Estimated: true` and credited the running time where it is known. Playback Reporting brings real seconds, and its
 plays become sessions, so they count towards streaks.
+
+**Plex** (from release 0.21.0, design §8.7) brings over a household's history from a Plex Media Server, for an admin
+who owns it. Signing in is Plex's own, on Plex's page; the plugin keeps the Plex token in memory only, never returns it,
+and forgets it an hour after it was last used. Admins only, in this order:
+
+1. **`POST /Imports/Plex/SignIn`** — `{ "PinId": 4242, "Page": "https://app.plex.tv/auth#?…", "ExpiresAt": "…" }`.
+   Open `Page` in a new tab: the admin signs in there and allows *JellyMold Companion*.
+2. **`POST /Imports/Plex/SignIn/{pinId}/Check`** every few seconds — `{ "SignedIn": false, "Expired": false }` until
+   the code is used (`SignedIn: true`) or runs out (`Expired: true`).
+3. **`GET /Imports/Plex`** — `{ "SignedIn": true, "Servers": [{ "Id": "…", "Name": "Home" }], "SharedServers": 1 }`: the
+   Plex servers the account owns. A server shared with the account cannot be imported from: only its owner's sign-in
+   reads everyone's plays.
+4. **`GET /Imports/Plex/Servers/{serverId}/Accounts`** — reads the server's whole history the first time (a minute on a
+   big one), and answers its Plex accounts that have plays of films or episodes, each paired with the person here of
+   the same name, or `null`:
+   `{ "Server": "Home", "Plays": 8211, "Accounts": [{ "AccountId": 1, "Name": "jon", "Plays": 5120, "UserId": "…" }],
+   "People": [{ "Id": "…", "Name": "jon" }] }`.
+5. **`POST /Imports/plex/Preview`** with the body `{ "ServerId": "…", "Pairs": [{ "AccountId": 1, "UserId": "…" }] }`
+   — accounts not listed are left out — then Commit and Undo as for any import. One import for everyone, like Playback
+   Reporting's.
+
+**`POST /Imports/Plex/SignOut`** forgets the sign-in and what was read with it, and ends it at Plex. Each play is one
+finished viewing on its date, credited its running time and `Estimated` (Plex keeps no seconds). Films and episodes are
+matched by the IMDb, TMDb and TVDB ids Plex has for them; one deleted from Plex since, by title and year. Music and
+other plays are left out, and the report's `Notes` say how many.
 
 `GET /Imports` lists the caller's imports that went ahead, undone ones included (admins: `All=true` for every one). A
 preview nobody imports is not listed, and is cleared after a day: show it again to import it. `GET /Imports/Sources`

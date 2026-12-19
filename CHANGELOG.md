@@ -3,6 +3,14 @@
 Plugin versions carry the Jellyfin major version first: `10.x.y.z` is the build for Jellyfin 10.10, `12.x.y.z` the
 build for Jellyfin 12 (design §13a). Both come from the same release.
 
+## Unreleased
+
+- **Moving over from Plex.** An admin can bring in everyone's watch history from a Plex server they own, under Past
+  history on the settings page: sign in with Plex, match each Plex account to a person here, look over what it would
+  add, and import. Films and TV, each play on the day Plex recorded it and counted as the whole film or episode, as
+  Plex keeps no time watched. Plays from after recording began here are kept too, as they happened on Plex. The Plex
+  sign-in is kept in memory only, and ends after an hour unused. One import for everyone, which can be undone.
+
 ## 0.20.0 — 2026-12-17 (builds 10.0.20.0 and 12.0.20.0)
 
 https://github.com/darkejon/jellymold-companion/releases/tag/v0.20.0

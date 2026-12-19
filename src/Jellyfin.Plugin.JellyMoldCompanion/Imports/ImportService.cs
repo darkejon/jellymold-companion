@@ -28,14 +28,16 @@ public sealed class ImportService : IHostedService, IDisposable
 
     private readonly CompanionService _companion;
     private readonly TitleLookup _titles;
+    private readonly PlexSignIn _plex;
     private readonly ILogger<ImportService> _logger;
     private readonly CancellationTokenSource _stopping = new();
     private Task? _baselines;
 
-    public ImportService(CompanionService companion, TitleLookup titles, ILogger<ImportService> logger)
+    public ImportService(CompanionService companion, TitleLookup titles, PlexSignIn plex, ILogger<ImportService> logger)
     {
         _companion = companion;
         _titles = titles;
+        _plex = plex;
         _logger = logger;
     }
 
@@ -70,6 +72,9 @@ public sealed class ImportService : IHostedService, IDisposable
 
             case ImportSources.Letterboxd:
                 throw new InvalidOperationException("A Letterboxd import is built by LetterboxdAsync.");
+
+            case ImportSources.Plex:
+                throw new InvalidOperationException("A Plex import is built by PlexAsync.");
 
             case ImportSources.Csv:
                 return (CsvSource.Read(Reader(Upload(file)), Who(person).Id, person!.Name, Host.BuildLibraryIndex(), Rules), []);
@@ -131,6 +136,61 @@ public sealed class ImportService : IHostedService, IDisposable
         return (viewings, reviews, notes);
     }
 
+    /// <summary>What a Plex import is asked to bring in (§8.7): the server, and which Plex account goes to whom here.</summary>
+    public sealed record PlexChoice(string ServerId, IReadOnlyList<PlexChoicePair> Pairs);
+
+    /// <summary>
+    /// A Plex account's plays, for a person here. Accounts left out are not imported. The person's id is taken as text:
+    /// Jellyfin writes ids without dashes, which the JSON reader's own Guid reading refuses.
+    /// </summary>
+    public sealed record PlexChoicePair(long AccountId, string UserId);
+
+    /// <summary>
+    /// Everyone's plays on a Plex server the admin owns, for the people here their accounts are paired with (§8.7). The
+    /// items they name are asked about first, for their provider ids, before the recorder is asked.
+    /// </summary>
+    public async Task<(IReadOnlyList<ImportCandidate> Candidates, IReadOnlyList<string> Notes)> PlexAsync(Stream? body, CancellationToken token)
+    {
+        PlexChoice? choice;
+        try
+        {
+            choice = body is null ? null : await System.Text.Json.JsonSerializer.DeserializeAsync<PlexChoice>(body,
+                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }, token).ConfigureAwait(false);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            choice = null;
+        }
+
+        if (choice is null || string.IsNullOrWhiteSpace(choice.ServerId) || choice.Pairs is null)
+        {
+            throw new ImportException("Say which Plex server, and which Plex account goes to whom: { ServerId, Pairs: [{ AccountId, UserId }] }.");
+        }
+
+        var pairs = new List<PlexSource.Pair>();
+        foreach (var pair in choice.Pairs.GroupBy(p => p.AccountId).Select(g => g.First()))
+        {
+            var person = (Guid.TryParse(pair.UserId, out var userId) ? Host.Person(userId) : null)
+                         ?? throw new ImportException("A Plex account is paired with someone not on this server.");
+            pairs.Add(new PlexSource.Pair(pair.AccountId, person.Id, person.Name));
+        }
+
+        if (pairs.Count == 0)
+        {
+            throw new ImportException("No Plex account is paired with anyone here, so there is nothing to import.");
+        }
+
+        var server = await _plex.Open(choice.ServerId, token).ConfigureAwait(false);
+        var paired = pairs.Select(p => p.AccountId).ToHashSet();
+        var items = await _plex.Items(server, server.Plays.Where(p => paired.Contains(p.AccountId)), token).ConfigureAwait(false);
+        var (candidates, notes) = PlexSource.Build(server.Server.Id, server.Server.Name, server.Plays, items, pairs,
+            Host.BuildLibraryIndex(), Rules);
+        _logger.LogInformation(
+            "JellyMold Companion read {Plays} plays from the Plex server {Name}, {Accounts} of its accounts paired: {Candidates} films and episodes, {Items} items found there",
+            server.Plays.Count, server.Server.Name, pairs.Count, candidates.Count, items.Count);
+        return (candidates, notes);
+    }
+
     /// <param name="unstarredAsHalfStar">Letterboxd only: bring in reviews with no stars at half a star.</param>
     public async Task<ImportReport> Preview(string source, Guid? userId, Stream? file, bool unstarredAsHalfStar = false,
         CancellationToken token = default)
@@ -141,6 +201,10 @@ public sealed class ImportService : IHostedService, IDisposable
         if (source == ImportSources.Letterboxd)
         {
             (candidates, reviews, notes) = await LetterboxdAsync(userId, file, unstarredAsHalfStar, token).ConfigureAwait(false);
+        }
+        else if (source == ImportSources.Plex)
+        {
+            (candidates, notes) = await PlexAsync(file, token).ConfigureAwait(false);
         }
         else
         {

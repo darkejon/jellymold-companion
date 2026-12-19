@@ -174,6 +174,10 @@
                         person's watched items in Jellyfin are imported automatically as their starting point. Other sources
                         are imported here: each shows what it would add before anything is written, and each can be undone.</p>
                     <div id="jmcPlaybackReporting" class="fieldDescription"></div>
+                    <h4>Plex</h4>
+                    <div id="jmcPlex" class="fieldDescription"></div>
+                    <div id="jmcPlexAccounts" class="fieldDescription"></div>
+                    <h4>A file</h4>
                     <div class="selectContainer">
                         <select is="emby-select" id="jmcImportWho" label="Import for"></select>
                     </div>
@@ -366,7 +370,7 @@
 
             const sourceNames = {
                 'jellyfin': 'Jellyfin\'s watch state', 'playback-reporting': 'Playback Reporting', 'trakt-export': 'Trakt export',
-                'letterboxd': 'Letterboxd', 'csv': 'CSV'
+                'letterboxd': 'Letterboxd', 'csv': 'CSV', 'plex': 'Plex'
             };
 
             // A preview's figures, or (done) a finished import's.
@@ -554,6 +558,204 @@
                 });
             }
 
+            // — Plex: a household's history, brought over by the owner of the Plex server (design §8.7) —
+
+            let plexWait = null;
+
+            function stopPlexWait() {
+                if (plexWait) {
+                    clearInterval(plexWait);
+                    plexWait = null;
+                }
+            }
+
+            function plexButton(label, primary, onClick) {
+                const b = element('button');
+                b.type = 'button';
+                b.className = 'raised emby-button' + (primary ? ' button-submit' : '');
+                b.style.marginRight = '1em';
+                b.appendChild(element('span', label));
+                b.addEventListener('click', onClick);
+                return b;
+            }
+
+            // A menu like the page's others. Written as markup, as Jellyfin's own pages do: its web client builds
+            // emby-select (the label above, the arrow) only for one it parses, not for one made with createElement.
+            function plexSelect(id, labelText) {
+                const holder = element('div');
+                holder.className = 'selectContainer';
+                const escaped = element('div', labelText).innerHTML.replace(/"/g, '&quot;');
+                holder.innerHTML = '<select is="emby-select" id="' + id + '" label="' + escaped + '"></select>';
+                return { holder: holder, select: holder.querySelector('select') };
+            }
+
+            // What the plugin said went wrong, from a refused request.
+            function plexProblem(response, otherwise) {
+                if (response && response.json) {
+                    return response.json().then(function (body) { return body.Detail || otherwise; }, function () { return otherwise; });
+                }
+                return Promise.resolve(otherwise);
+            }
+
+            function showPlex() {
+                const box = page.querySelector('#jmcPlex');
+                const accounts = page.querySelector('#jmcPlexAccounts');
+                stopPlexWait();
+                accounts.innerHTML = '';
+                ApiClient.getJSON(api('Imports/Plex')).then(function (state) {
+                    box.innerHTML = '';
+                    if (!state.SignedIn) {
+                        box.appendChild(element('p', 'Brings in everyone’s watch history from a Plex server you own: sign in with Plex as the'
+                            + ' server’s owner, match each Plex account to a person here, then look over what it would add. Movies and TV.'));
+                        box.appendChild(plexButton('Sign in with Plex', false, signInWithPlex));
+                        return;
+                    }
+                    box.appendChild(element('p', 'Signed in with Plex. The sign-in is kept in memory only, and ends after an hour unused.'));
+                    box.appendChild(plexButton('Sign out of Plex', false, signOutOfPlex));
+                    if (!state.Servers.length) {
+                        box.appendChild(element('p', state.SharedServers
+                            ? 'This Plex account owns no Plex server: the ones it uses are shared with it. Sign in as the owner of the server to import from.'
+                            : 'This Plex account owns no Plex server.'));
+                        return;
+                    }
+                    if (state.Servers.length === 1) {
+                        showPlexAccounts(state.Servers[0]);
+                        return;
+                    }
+                    const menu = plexSelect('jmcPlexServer', 'Plex server');
+                    const select = menu.select;
+                    state.Servers.forEach(function (s) {
+                        const option = element('option', s.Name);
+                        option.value = s.Id;
+                        select.appendChild(option);
+                    });
+                    box.appendChild(menu.holder);
+                    box.appendChild(plexButton('Read its history', false, function () {
+                        showPlexAccounts(state.Servers.find(function (s) { return s.Id === select.value; }));
+                    }));
+                }, function (response) {
+                    plexProblem(response, 'Plex could not be asked just now.').then(function (problem) {
+                        box.innerHTML = '';
+                        box.appendChild(element('p', problem));
+                        box.appendChild(plexButton('Sign out of Plex', false, signOutOfPlex));
+                    });
+                });
+            }
+
+            function signInWithPlex() {
+                // Opened now, in the click, so the browser allows it; sent to Plex's page once the plugin has a code.
+                const tab = window.open('', '_blank');
+                if (tab) {
+                    tab.opener = null;
+                }
+                ApiClient.ajax({ type: 'POST', url: api('Imports/Plex/SignIn'), dataType: 'json' }).then(function (pin) {
+                    if (tab) {
+                        tab.location.href = pin.Page;
+                    }
+                    waitForPlex(pin, !tab);
+                }, function (response) {
+                    if (tab) {
+                        tab.close();
+                    }
+                    failed(response);
+                });
+            }
+
+            function waitForPlex(pin, blocked) {
+                const box = page.querySelector('#jmcPlex');
+                box.innerHTML = '';
+                box.appendChild(element('p', 'Sign in on Plex’s page, and allow JellyMold Companion. This page carries on once you have.'));
+                if (blocked) {
+                    const p = element('p', 'The browser did not open a new tab. ');
+                    const link = element('a', 'Open Plex’s sign-in page');
+                    link.href = pin.Page;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.className = 'button-link';
+                    p.appendChild(link);
+                    box.appendChild(p);
+                }
+                box.appendChild(plexButton('Cancel', false, showPlex));
+                stopPlexWait();
+                const until = new Date(pin.ExpiresAt).getTime();
+                let asking = false;
+                plexWait = setInterval(function () {
+                    if (Date.now() > until) {
+                        showPlex();
+                        Dashboard.alert('The sign-in ran out before it was finished. Sign in with Plex again.');
+                        return;
+                    }
+                    if (asking) {
+                        return;
+                    }
+                    asking = true;
+                    ApiClient.ajax({ type: 'POST', url: api('Imports/Plex/SignIn/' + pin.PinId + '/Check'), dataType: 'json' }).then(function (state) {
+                        asking = false;
+                        if (state.SignedIn) {
+                            showPlex();
+                        } else if (state.Expired) {
+                            showPlex();
+                            Dashboard.alert('The sign-in ran out before it was finished. Sign in with Plex again.');
+                        }
+                    }, function () {
+                        asking = false;
+                    });
+                }, 2000);
+            }
+
+            function signOutOfPlex() {
+                ApiClient.ajax({ type: 'POST', url: api('Imports/Plex/SignOut'), dataType: 'json' }).then(showPlex, showPlex);
+            }
+
+            function showPlexAccounts(server) {
+                const box = page.querySelector('#jmcPlexAccounts');
+                box.innerHTML = '';
+                box.appendChild(element('p', 'Reading ' + server.Name + '’s history. A big one takes a minute.'));
+                Dashboard.showLoadingMsg();
+                ApiClient.getJSON(api('Imports/Plex/Servers/' + encodeURIComponent(server.Id) + '/Accounts')).then(function (result) {
+                    Dashboard.hideLoadingMsg();
+                    box.innerHTML = '';
+                    if (!result.Accounts.length) {
+                        box.appendChild(element('p', result.Server + ' has no plays of movies or TV.'));
+                        return;
+                    }
+                    box.appendChild(element('p', result.Server + ': ' + counted(result.Plays, 'play', 'plays')
+                        + '. Match each Plex account to a person here. An account left out is not imported.'));
+                    const rows = [];
+                    result.Accounts.forEach(function (a, i) {
+                        const menu = plexSelect('jmcPlexAccount' + i,
+                            a.Name + ' on Plex, ' + counted(a.Plays, 'movie or episode', 'movies and episodes'));
+                        const select = menu.select;
+                        const none = element('option', 'Leave out');
+                        none.value = '';
+                        select.appendChild(none);
+                        result.People.forEach(function (p) {
+                            const option = element('option', p.Name);
+                            option.value = p.Id;
+                            select.appendChild(option);
+                        });
+                        select.value = a.UserId || '';
+                        box.appendChild(menu.holder);
+                        rows.push({ account: a, select: select });
+                    });
+                    box.appendChild(plexButton('Show what it would add', false, function () {
+                        const pairs = rows.filter(function (r) { return r.select.value; })
+                            .map(function (r) { return { AccountId: r.account.AccountId, UserId: r.select.value }; });
+                        if (!pairs.length) {
+                            Dashboard.alert('Match at least one Plex account to a person here first.');
+                            return;
+                        }
+                        preview('plex', null, new Blob([JSON.stringify({ ServerId: server.Id, Pairs: pairs })], { type: 'application/json' }));
+                    }));
+                }, function (response) {
+                    Dashboard.hideLoadingMsg();
+                    plexProblem(response, server.Name + '’s history could not be read.').then(function (problem) {
+                        box.innerHTML = '';
+                        box.appendChild(element('p', problem));
+                    });
+                });
+            }
+
             function showPeople(config) {
                 const box = page.querySelector('#jmcPeople');
                 const who = page.querySelector('#jmcExportWho');
@@ -606,6 +808,7 @@
                     showPeople(config);
                     showStatus();
                     showImports();
+                    showPlex();
                     showStatsPage();
                     showMenuLink(config);
                     Dashboard.hideLoadingMsg();
@@ -691,6 +894,8 @@
             }
 
             page.addEventListener('pageshow', load);
+            page.addEventListener('pagehide', stopPlexWait);
+            page.addEventListener('viewhide', stopPlexWait);
             page.querySelector('#JellyMoldCompanionForm').addEventListener('submit', save);
             page.querySelector('#jmcBackUpNow').addEventListener('click', function () {
                 ApiClient.ajax({ type: 'POST', url: api('Admin/Backups') }).then(showStatus, function () {

@@ -24,6 +24,10 @@ server — whichever app they use — and lets each person read their own histor
   ids are sent to MDBList, never who watches what.
 - **Subtitles on time in CarPlay and HomeView**, where Jellyfin's own show about ten seconds late: JellyMold plays
   Jellyfin's stream with the plugin's subtitles, timed right. Nothing to set up.
+- **Moving over from Plex.** The owner of a Plex server can bring in everyone's watch history from it, on the settings
+  page: sign in with Plex, match each Plex account to a person here, and import. The plugin reads the plays from your
+  own Plex server and keeps them here; the Plex sign-in is kept in memory only, never written down, and ends after an
+  hour unused. Nothing is sent to Plex but the requests that read it.
 - **Stats in any browser.** Each person can see their stats at `http://<your server>/JellyMold/Stats`, laid out as
   JellyMold shows them: totals, streaks, films, series, recently watched and each year. Admins can choose whose, and
   everyone finds it in Jellyfin's own menu.
@@ -68,7 +72,7 @@ The API is under `/JellyMold/v1` and uses a person's ordinary Jellyfin sign-in. 
 - [docs/design.md](docs/design.md) — the design, and every decision taken (§19)
 - [CLAUDE.md](CLAUDE.md) — how the project is run: the test servers, the rules, the tools
 - `tools/` — `load-local.sh` (install into a local Jellyfin.app), `docker-10.10.sh` and `setup-test-server.py` (a
-  Jellyfin 10.10.7 test server), `live-check.py` (an end-to-end check against a real server), `package.sh` and
+  Jellyfin 10.10.7 test server), `docker-plex.sh` (a Plex server, for the Plex import), `live-check.py` (an end-to-end check against a real server), `package.sh` and
   `check-release.sh` (release), `downloads.py` (how many times each release was downloaded)
 - `services/downloads` — the Worker that counts downloads
 

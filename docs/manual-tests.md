@@ -515,3 +515,44 @@ signed-in dashboard (its script parses).
 | 2 | On a test server, with it on: make an account, play something as it, rate something, then delete the account in Jellyfin | Jellyfin's log has *Removed what was kept for the deleted account …*; the person is gone from the plugin's history and exports |
 | 3 | With it off: delete an account that has played something | Its history stays, marked deleted |
 | 4 | Then tick it and save | That account's history goes within a few seconds |
+
+## Plex: a household's history — 2026-12-19
+
+Under Past history on the settings page, *Sign in with Plex* (design §8.7, decision 36).
+
+Checked: unit tests for reading Plex's answers (sign-in codes, servers, accounts, a page of plays, an item's ids from
+Plex's `Guid` entries and an older agent's `guid`), matching (films and episodes by their ids; a title deleted from
+Plex, which has no key in its history, by title and year or by its show's name and numbers, not when two shows here
+share the name), pairing by name, music and unpaired accounts left out and said so, plays after recording began kept
+(and another import's not), importing again adding nothing, and Plex's play replacing a file's record of it. Each new
+test was made to fail by putting back what it guards against.
+
+A test Plex server in Docker (`tools/docker-plex.sh`, Plex Media Server 1.43.6, linked to a free Plex account made for
+this) held plays for three accounts: two played through Plex's own playback reports, and six written into its database,
+among them a deleted film, a deleted episode and a music play. Through the API on the Docker 10.10.7 server: sign-in on
+Plex's page, the server found through the account and reached from the Jellyfin container, three accounts with their
+counts and `viewer` paired by name, a preview of the six films and episodes of the two paired accounts with every note,
+nothing written by the preview, the commit, importing again adding nothing, undo, signing out, and nothing read kept
+after it; the log said when it signed in and out and named no token or code. Through the settings page on the local
+Jellyfin 12.1 server, in Chrome: the same, by hand, from *Sign in with Plex* (the new tab opened) to *Undo* and *Sign
+out of Plex*. Signing out, and Jellyfin stopping, ended the sign-in at Plex (logged; Plex's own list of devices was not
+looked at).
+
+Found along the way:
+
+- **Plex's history holds plays only.** A title marked as watched by hand in Plex is not in it (`view_type` 1 in Plex's
+  database, left out of `/status/sessions/history/all`), so it does not come over.
+- **After an update, reload the settings page fully.** Jellyfin's web client keeps the page it loaded before, so an
+  open page runs the old version until the browser reloads it.
+
+Not checked: a real household's Plex server and library (how well titles match), an account that owns more than one
+server, an account with only servers shared with it, a browser that blocks the new tab, and the hour unused.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | On the settings page, under Plex, click *Sign in with Plex*, and allow JellyMold Companion on Plex's page | The page says *Signed in with Plex*, reads the server, and lists its Plex accounts that have played films or episodes |
+| 2 | Match each Plex account to a person here, and click *Show what it would add* | A preview with the plays read, and notes on anything left out (music, accounts left out, titles no longer on Plex) |
+| 3 | Click *Import these* | *Plex for everyone* under Imports so far; the people's stats include the plays |
+| 4 | *Undo* it | Its entries stop counting |
+| 5 | *Sign out of Plex*, then look at the Plex account's authorised devices on plex.tv | *JellyMold Companion* is no longer listed |
+| 6 | Sign in with an account that owns no server, only shared ones | It says the account owns no Plex server, and to sign in as the owner |

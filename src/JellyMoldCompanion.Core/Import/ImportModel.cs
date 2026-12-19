@@ -15,25 +15,34 @@ public static class ImportSources
     public const string Letterboxd = "letterboxd";
     public const string Csv = "csv";
 
-    public static readonly IReadOnlyList<string> All = [Jellyfin, PlaybackReporting, TraktExport, Letterboxd, Csv];
+    /// <summary>A Plex server's history, everyone's, brought in by its owner (§8.7).</summary>
+    public const string Plex = "plex";
+
+    public static readonly IReadOnlyList<string> All = [Jellyfin, PlaybackReporting, TraktExport, Letterboxd, Csv, Plex];
 
     /// <summary>
     /// When two sources describe the same viewing, the better one wins and the other is kept as superseded (§8.1):
-    /// live › client › Playback Reporting › Trakt, Simkl › files › Jellyfin's own watch state.
+    /// live › client › Playback Reporting › Trakt, Simkl, Plex › files › Jellyfin's own watch state.
     /// </summary>
     public static int Precedence(string source) => source switch
     {
         "live" => 6,
         "client" => 5,
         PlaybackReporting => 4,
-        "trakt" or "simkl" => 3,
+        "trakt" or "simkl" or Plex => 3,
         TraktExport or Letterboxd or Csv => 2,
         Jellyfin => 1,
         _ => 0,
     };
 
     /// <summary>Server-wide sources hold everyone's rows, so only an admin may run them.</summary>
-    public static bool IsServerWide(string source) => source == PlaybackReporting;
+    public static bool IsServerWide(string source) => source is PlaybackReporting or Plex;
+
+    /// <summary>
+    /// Sources whose plays happened on another server, so live recording here never saw them: kept after the cutover
+    /// too (§8.7). Every other import's are live recording's from then on.
+    /// </summary>
+    public static bool KeepsAfterCutover(string source) => source == Plex;
 
     /// <summary>Sources whose dates are estimates (Jellyfin's last-played date is the last *start*): a wider window to recognise the same viewing.</summary>
     public static TimeSpan DuplicateWindow(string a, string b) =>
@@ -206,6 +215,7 @@ public sealed partial class LibraryIndex
     private readonly Dictionary<string, MediaSnapshot> _byKey = [];
     private readonly Dictionary<Guid, MediaSnapshot> _byId = [];
     private readonly Dictionary<string, List<MediaSnapshot>> _filmsByTitle = [];
+    private readonly Dictionary<string, List<MediaSnapshot>> _episodesByShow = [];
 
     public LibraryIndex(IEnumerable<MediaSnapshot> items)
     {
@@ -229,6 +239,17 @@ public sealed partial class LibraryIndex
 
                     list.Add(item);
                 }
+            }
+
+            if (item is { Kind: MediaKind.Episode, SeriesName: { Length: > 0 } series, SeasonNumber: int season, EpisodeNumber: int episode })
+            {
+                var key = ShowKey(series, season, episode);
+                if (!_episodesByShow.TryGetValue(key, out var list))
+                {
+                    _episodesByShow[key] = list = [];
+                }
+
+                list.Add(item);
             }
         }
     }
@@ -281,6 +302,24 @@ public sealed partial class LibraryIndex
 
         return null;
     }
+
+    /// <summary>
+    /// An episode by its show's name and its numbers, for a source that knows no ids for it (an episode deleted from
+    /// Plex, §8.7): only where one show here has that name, so a remake under the same name is never taken for it.
+    /// </summary>
+    public MediaSnapshot? EpisodeByShowName(string? series, int? season, int? episode)
+    {
+        if (string.IsNullOrWhiteSpace(series) || season is not int s || episode is not int e ||
+            !_episodesByShow.TryGetValue(ShowKey(series, s, e), out var found))
+        {
+            return null;
+        }
+
+        return found.Select(f => f.SeriesId).Distinct().Count() == 1 ? found[0] : null;
+    }
+
+    private static string ShowKey(string series, int season, int episode) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Normalise(series)}|{season}|{episode}");
 
     /// <summary>"The Matrix: Reloaded!" and "matrix reloaded" are the same title.</summary>
     public static string Normalise(string title)

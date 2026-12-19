@@ -12,7 +12,8 @@ namespace JellyMoldCompanion.Import;
 /// <item><b>Preview, then commit.</b> A preview runs exactly what a commit would, inside a transaction that is then
 /// rolled back — so the counts it shows are the counts a commit produces — and keeps the candidates with the import.</item>
 /// <item><b>Idempotent.</b> A source key already imported adds nothing.</item>
-/// <item><b>Before the cutover only.</b> Anything dated after recording began for that person is live recording's.</item>
+/// <item><b>Before the cutover only.</b> Anything dated after recording began for that person is live recording's —
+/// except another server's plays (Plex's, §8.7), which live recording never saw.</item>
 /// <item><b>Never double-counted.</b> The same viewing from two sources — within 12 hours, 24 when one side is Jellyfin's
 /// estimated date — is one viewing: the better source counts and the other is kept as superseded.</item>
 /// <item><b>Undo.</b> Its viewings become <c>undone</c> (kept, not counted) and anything they had superseded counts again.
@@ -201,7 +202,7 @@ public sealed class Importer
             string outcome;
             var cutover = _store.RecordingSince(c.UserId) ?? now;
             var existing = _store.ViewingBySourceKey(source, c.UserId, c.SourceKey);
-            if (c.When >= cutover)
+            if (c.When >= cutover && !(ImportSources.KeepsAfterCutover(source) && c.When <= now))
             {
                 report.AfterCutover++;
                 outcome = "After recording began";

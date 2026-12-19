@@ -443,6 +443,8 @@ public sealed class CompanionController : CompanionControllerBase
                 + "ratings and reviews. Movies only, matched by title and year, and through TMDB." },
         new { Source = ImportSourceNames.Csv, Available = true, ServerWide = false, NeedsFile = true,
             Description = "A CSV with the columns in the API document." },
+        new { Source = ImportSourceNames.Plex, Available = CallerIsAdmin, ServerWide = true, NeedsFile = false,
+            Description = "A Plex server's history, everyone's, after signing in with Plex as its owner. Movies and TV. Admin only." },
     };
 
     /// <summary>Imports, newest first: the caller's own, or — for an admin passing <c>all=true</c> — every one, server-wide ones included.</summary>
@@ -569,6 +571,7 @@ public sealed class CompanionController : CompanionControllerBase
         public const string TraktExport = global::JellyMoldCompanion.Import.ImportSources.TraktExport;
         public const string Letterboxd = global::JellyMoldCompanion.Import.ImportSources.Letterboxd;
         public const string Csv = global::JellyMoldCompanion.Import.ImportSources.Csv;
+        public const string Plex = global::JellyMoldCompanion.Import.ImportSources.Plex;
     }
 
     // — Admin (§11) —

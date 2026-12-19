@@ -33,6 +33,8 @@ public sealed class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<PictureCropMeasurer>());
         serviceCollection.AddSingleton<RatingsFetcher>();
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<RatingsFetcher>());
+        // The admin's Plex sign-in, held in memory, for bringing a household's history over from Plex (§8.7).
+        serviceCollection.AddSingleton<PlexSignIn>();
         serviceCollection.AddSingleton<Imports.ImportService>();
         serviceCollection.AddHostedService(provider => provider.GetRequiredService<Imports.ImportService>());
 

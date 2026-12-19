@@ -577,7 +577,7 @@ item being deleted there, and the same film turning up here later under an item 
 
 **Everything before the cutover comes from imports; everything after it from live recording.** The cutover
 is `users.recording_since`, set when recording starts for that person. Imported records dated after it are
-skipped: live recording has them, better. **The cutover cannot be moved by hand** (decided 2026-10-30): the
+skipped: live recording has them, better. (Plex's are kept: they are another server's plays, §8.7.) **The cutover cannot be moved by hand** (decided 2026-10-30): the
 brief allowed moving it earlier, and nobody could name a case for it. An import that got something wrong is
 undone on its own (§8.1).
 
@@ -601,7 +601,7 @@ undone on its own (§8.1).
 - **Never double-count.** Two records of one viewing — from two sources, or an import and live — are the
   same viewing when they are the same person and media and their dates are within 12 hours (24 for
   Jellyfin's estimated dates). The better source wins and the other is kept as `superseded`:
-  live › client › Playback Reporting › Trakt, Simkl › files › Jellyfin watch state.
+  live › client › Playback Reporting › Trakt, Simkl, Plex › files › Jellyfin watch state.
 
 ### 8.2 Jellyfin's own watch state (no account needed)
 
@@ -677,6 +677,45 @@ installed on JRDisk: a person using it would have to disconnect it or pay to use
 person does for themselves (connect Trakt, upload a Letterboxd file, look at an import's preview) is done
 from JellyMold through the API, and the admin page can do the same on anyone's behalf. Server-wide imports
 (Jellyfin's watch state, Playback Reporting) are admin actions.
+
+### 8.7 Plex: a household moving over
+
+*Added 2026-12-19 (decision 36).* An admin brings in everyone's watch history from a Plex Media Server they own, on the
+settings page, in four steps: sign in with Plex, choose the server, check which Plex account goes to whom here, then
+look over the preview and import. Nobody else does anything.
+
+- **Signing in is Plex's own.** The plugin asks Plex for a sign-in code (`POST plex.tv/api/v2/pins`), the page opens
+  Plex's sign-in page with it in a new tab (`app.plex.tv/auth`), and the plugin asks Plex every few seconds whether the
+  code has been used. No Plex password passes through the plugin. The token Plex gives is held in memory only: never
+  written to the database, the settings or a log, never returned by the API. It is forgotten, and ended at Plex
+  (`DELETE plex.tv/api/v2/users/signout`), when the admin signs out of Plex on the page, an hour after it was last
+  used, or when Jellyfin stops. Until then Plex lists it among the account's authorised devices as *JellyMold
+  Companion*, under an id the plugin makes once and keeps in its settings.
+- **Servers the account owns.** `plex.tv/api/v2/resources`, those that provide a server and are owned: only an
+  owner's sign-in reads everyone's plays (Plex's API reference, *List Playback History*: "Admin can see all users,
+  others can only see their own"). The server's addresses are tried, local ones first, and the first that answers is
+  used. A server none of whose addresses answers from here says so, with the addresses tried.
+- **Plex's accounts** come from the server's `/accounts`, each with its number of plays. Each is paired with the person
+  here of the same name, ignoring case, spaces and punctuation; the admin can change a pairing, or leave an account
+  out. An account with no one here is not imported. Plex's managed profiles (a child's, say) are accounts like any other
+  on the server, so they come too.
+- **The plays**: `/status/sessions/history/all`, a page at a time. Each is one finished viewing, dated when Plex counted
+  it watched, credited its running time and marked `estimated`, as a Trakt export's are (§8.5): Plex keeps no seconds
+  and no unfinished plays. Its source key is the server's id and the play's own (`historyKey`), so importing again adds
+  nothing.
+- **Matching.** A title still on the Plex server is matched by its IMDb, TMDb and TVDB ids (Plex's `Guid` entries, or
+  an older agent's `guid`), and an episode by its show's ids and its numbers, all fetched from the server in batches.
+  A title deleted from Plex since has only its name, year and numbers: a film is matched by title and year, as
+  Letterboxd's are, and an episode by its show's name and its numbers, where only one show here has that name. Films and TV only for now; music, photos and other
+  videos are counted in the preview's notes and left out.
+- **Plays after the cutover are kept**, unlike every other import's. Plex's plays are another server's, which live
+  recording here never saw, so a household that uses both for a while keeps both. The duplicate rule (§8.1) still
+  applies: the same film on Plex and here within 12 hours is one viewing, and this server's live record wins.
+- **Precedence**: with Trakt's API (3): real dates, no seconds.
+- **One import for everyone**, like Playback Reporting's: undone as a whole, and a deleted account's part goes with
+  them when that is turned on (decision 35).
+- **Plex's terms of service** call software that talks to a Plex server *Interfacing Software*. It is allowed; its
+  maker is asked to give a privacy notice in line with Plex's privacy policy, and a copyright notice in its source.
 
 ---
 
@@ -1331,6 +1370,20 @@ is not running and needs starting (`open -a OrbStack`). Nothing touches JRDisk.
     quiz leaderboard (§16 idea 2), an opt-in per person, off until they say so, in a table of its own, and a read of
     everyone's who shares for one item (`GET /Items/{itemId}/Reviews`, plural). Nothing in `reviews` would change.
 
+
+### Decided 2026-12-19
+
+36. **Importing a household's history from Plex, by the admin** (§8.7; the maintainer's call: *"let make option 1"*).
+    Of the two ways scoped, this one first: the admin signs in with Plex on the settings page, chooses the server, checks
+    which Plex account goes to whom, and imports everyone's plays at once. It covers the usual move, a household
+    switching from Plex to Jellyfin, takes four steps of one person and none of anyone else, reaches Plex's managed
+    profiles, which cannot sign in for themselves, and needs nothing in the app.
+    - **The other way, later**: each person signing in with Plex in JellyMold and bringing their own, which also reaches
+      a friend's Plex server (Plex lets anyone read their own plays) and their Plex ratings. It would reuse this
+      import's reading and matching.
+    - **Plays after the cutover are kept** (§8.7), the one import where they are: another server's plays are not
+      recorded here live.
+    - **The Plex token is never kept**: memory only, an hour unused at most, and ended at Plex when it is forgotten.
 
 ### Decided 2026-12-16
 

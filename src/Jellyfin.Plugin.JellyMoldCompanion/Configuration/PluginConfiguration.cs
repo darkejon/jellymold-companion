@@ -115,4 +115,10 @@ public sealed class PluginConfiguration : BasePluginConfiguration
     /// already deleted.
     /// </summary>
     public bool RemoveDeletedAccounts { get; set; }
+
+    /// <summary>
+    /// The plugin's id to Plex, made the first time an admin signs in with Plex (design §8.7), so Plex lists it as one
+    /// device on the account. Not a secret: the Plex token itself is never kept.
+    /// </summary>
+    public string PlexClientId { get; set; } = string.Empty;
 }
